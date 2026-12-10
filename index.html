@@ -586,7 +586,7 @@ const DEFAULT_TICKETS = [];
 // ==================== STATE & SUPABASE ====================
 const SUPABASE_URL = 'https://rzmajnzfldmjgtbbnhld.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable__bVuZ0v3zrqlULB6q1yhJw_HS_W04bh';
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 let employees = [];
 let knowledgeBase = DEFAULT_KB;
 let tickets = [];
@@ -610,44 +610,44 @@ const fromEmployeeRow = (r, contract=null) => ({
   branch_id:r.branch_id, position_id:r.job_position_id, contract_id:contract?.id||null, email:r.email||''
 });
 async function getOrCreateLookup(table, name, extra={}) {
-  let q=await supabase.from(table).select('id').eq('company_id',companyId).eq('name',name).maybeSingle();
+  let q=await sbClient.from(table).select('id').eq('company_id',companyId).eq('name',name).maybeSingle();
   if(q.error) throw q.error;
   if(q.data) return q.data.id;
-  const ins=await supabase.from(table).insert({company_id:companyId,name,...extra}).select('id').single();
+  const ins=await sbClient.from(table).insert({company_id:companyId,name,...extra}).select('id').single();
   if(ins.error) throw ins.error;
   return ins.data.id;
 }
 async function loadPortalData() {
-  const c=await supabase.from('companies').select('id').eq('trade_name','Capriccio').maybeSingle();
+  const c=await sbClient.from('companies').select('id').eq('trade_name','Capriccio').maybeSingle();
   if(c.error) throw c.error;
   if(!c.data) throw new Error('No se encontró la empresa Capriccio en la base de datos.');
   companyId=c.data.id;
-  const prof=await supabase.from('profiles').select('user_id,employee_id,role,display_name').eq('user_id',currentUser.id).single();
+  const prof=await sbClient.from('profiles').select('user_id,employee_id,role,display_name').eq('user_id',currentUser.id).single();
   if(prof.error) throw new Error('Tu usuario todavía no tiene un perfil habilitado en RRHH. Solicita a un administrador que vincule tu cuenta.');
   currentProfile=prof.data; userRole=prof.data.role==='rrhh_admin'?'rrhh':'colaborador';
-  let eq=supabase.from('employees').select('*,branches(name),job_positions(name),employee_contracts(*,employment_types(name))').eq('company_id',companyId).eq('is_active',true).order('last_name');
+  let eq=sbClient.from('employees').select('*,branches(name),job_positions(name),employee_contracts(*,employment_types(name))').eq('company_id',companyId).eq('is_active',true).order('last_name');
   if(userRole!=='rrhh') eq=eq.eq('auth_user_id',currentUser.id);
   const er=await eq;
   if(er.error) throw er.error;
   employees=(er.data||[]).map(r=>fromEmployeeRow(r,(r.employee_contracts||[]).sort((a,b)=>String(b.start_date).localeCompare(String(a.start_date)))[0]));
   if(userRole==='rrhh') {
-    const tr=await supabase.from('rrhh_tickets').select('*,employees!inner(id,first_name,last_name,document_number,branches(name),job_positions(name))').order('created_at',{ascending:false});
+    const tr=await sbClient.from('rrhh_tickets').select('*,employees!inner(id,first_name,last_name,document_number,branches(name),job_positions(name))').order('created_at',{ascending:false});
     if(tr.error) throw tr.error;
     tickets=(tr.data||[]).map(t=>({id:String(t.ticket_number),dbId:t.id,empId:t.employee_id,numDoc:t.employees.document_number,nombre:[t.employees.last_name,t.employees.first_name].join(' '),sede:t.employees.branches?.name||'',cargo:t.employees.job_positions?.name||'',tipo:t.category,detalle:t.description,estado:t.status.toUpperCase(),fecha:new Date(t.created_at).toLocaleString('es-PE'),dias:Number(t.requested_days||0)}));
   } else if(employees[0]) {
-    const tr=await supabase.from('rrhh_tickets').select('*').eq('employee_id',employees[0].id).order('created_at',{ascending:false});
+    const tr=await sbClient.from('rrhh_tickets').select('*').eq('employee_id',employees[0].id).order('created_at',{ascending:false});
     if(tr.error) throw tr.error;
     tickets=(tr.data||[]).map(t=>({id:String(t.ticket_number),dbId:t.id,empId:t.employee_id,tipo:t.category,detalle:t.description,estado:t.status.toUpperCase(),fecha:new Date(t.created_at).toLocaleString('es-PE'),dias:Number(t.requested_days||0)}));
   }
-  const kb=await supabase.from('rit_documents').select('title,content').eq('company_id',companyId).eq('is_published',true).order('sort_order');
+  const kb=await sbClient.from('rit_documents').select('title,content').eq('company_id',companyId).eq('is_published',true).order('sort_order');
   if(kb.error) throw kb.error;
   if(kb.data?.length) knowledgeBase=kb.data.map(x=>x.title+'\n'+x.content).join('\n\n');
-  const cfg=await supabase.from('app_settings').select('setting_key,setting_value').eq('company_id',companyId);
+  const cfg=await sbClient.from('app_settings').select('setting_key,setting_value').eq('company_id',companyId);
   if(!cfg.error) cfg.data.forEach(x=>{ if(x.setting_key==='rrhh_channels') rrhhConfig={...rrhhConfig,...x.setting_value}; });
   currentEmpId=userRole==='rrhh'?(employees[0]?.id||null):(employees[0]?.id||null);
 }
 async function signIn(email,password,expectedRole) {
-  const {data,error}=await supabase.auth.signInWithPassword({email,password});
+  const {data,error}=await sbClient.auth.signInWithPassword({email,password});
   if(error) throw error;
   currentUser=data.user;
   try {
@@ -656,7 +656,7 @@ async function signIn(email,password,expectedRole) {
     if(expectedRole==='colaborador' && userRole==='rrhh') { /* RRHH también puede consultar el portal supervisado. */ }
     if(!employees.length) throw new Error('Tu cuenta aún no está vinculada a una ficha de colaborador. Contacta a RRHH.');
     enterApp();
-  } catch(err) { await supabase.auth.signOut(); currentUser=null; throw err; }
+  } catch(err) { await sbClient.auth.signOut(); currentUser=null; throw err; }
 }
 function setLoginMode(mode) {
   const isColab=mode==='colaborador';
@@ -692,7 +692,7 @@ function enterApp() {
   renderTicketsViews(); switchTab('colaborador');
 }
 async function logout() {
-  await supabase.auth.signOut(); currentUser=null; currentProfile=null; userRole=null; employees=[]; tickets=[]; currentEmpId=null;
+  await sbClient.auth.signOut(); currentUser=null; currentProfile=null; userRole=null; employees=[]; tickets=[]; currentEmpId=null;
   document.getElementById('mainApp').classList.add('hidden'); document.getElementById('loginScreen').classList.remove('hidden');
   ['loginEmployeeEmail','loginEmployeePassword','loginAdminEmail','loginAdminPassword'].forEach(id=>document.getElementById(id).value='');
 }
@@ -977,7 +977,7 @@ function buildTicketObject() {
 async function submitTicketInternal() {
   const tck = buildTicketObject();
   const emp=employees.find(x=>x.id===tck.empId);
-  const ins=await supabase.from('rrhh_tickets').insert({employee_id:emp.id,category:tck.tipo,subject:tck.tipo,description:tck.detalle,requested_days:tck.dias||null,status:'pendiente'}).select('id,ticket_number,created_at').single();
+  const ins=await sbClient.from('rrhh_tickets').insert({employee_id:emp.id,category:tck.tipo,subject:tck.tipo,description:tck.detalle,requested_days:tck.dias||null,status:'pendiente'}).select('id,ticket_number,created_at').single();
   if(ins.error) { alert('No se pudo guardar la solicitud: '+ins.error.message); return; }
   tck.id=String(ins.data.ticket_number); tck.dbId=ins.data.id; tck.fecha=new Date(ins.data.created_at).toLocaleString('es-PE');
   tickets.unshift(tck);
@@ -1079,7 +1079,7 @@ function renderTicketsViews() {
 
 async function deleteTicket(id) {
   if(!confirm('¿Eliminar esta solicitud de RRHH? Esta acción no se puede deshacer.')) return;
-  const {error}=await supabase.from('rrhh_tickets').delete().eq('id',id);
+  const {error}=await sbClient.from('rrhh_tickets').delete().eq('id',id);
   if(error) return alert('No se pudo eliminar el ticket: '+error.message);
   tickets=tickets.filter(t=>t.dbId!==id); renderTicketsViews();
 }
@@ -1088,7 +1088,7 @@ async function resolveTicket(ticketId, decision) {
   const idx = tickets.findIndex(t => t.id === ticketId);
   if (idx === -1) return;
   const dbStatus=decision.toLowerCase();
-  const update=await supabase.from('rrhh_tickets').update({status:dbStatus,resolution:'Actualizado desde Portal RRHH',resolved_by:currentUser.id,resolved_at:new Date().toISOString()}).eq('id',tickets[idx].dbId);
+  const update=await sbClient.from('rrhh_tickets').update({status:dbStatus,resolution:'Actualizado desde Portal RRHH',resolved_by:currentUser.id,resolved_at:new Date().toISOString()}).eq('id',tickets[idx].dbId);
   if(update.error) return alert('No se pudo actualizar: '+update.error.message);
   tickets[idx].estado = decision;
 
@@ -1097,7 +1097,7 @@ async function resolveTicket(ticketId, decision) {
     const empIdx = employees.findIndex(e => e.id === tickets[idx].empId);
     if (empIdx !== -1) {
       employees[empIdx].vacaciones = Math.max(0, employees[empIdx].vacaciones - tickets[idx].dias);
-      const vr=await supabase.from('employees').update({vacation_days_balance:employees[empIdx].vacaciones}).eq('id',employees[empIdx].id);
+      const vr=await sbClient.from('employees').update({vacation_days_balance:employees[empIdx].vacaciones}).eq('id',employees[empIdx].id);
       if(vr.error) alert('Ticket aprobado, pero no se pudo actualizar el saldo: '+vr.error.message);
       if (currentEmpId === employees[empIdx].id) selectEmployee(currentEmpId);
     }
@@ -1177,7 +1177,7 @@ async function editEmployee(id) {
 }
 async function deleteEmployee(id) {
   const e=employees.find(x=>x.id===id); if(!e||!confirm(`¿Desactivar a ${e.nombre}? Sus contratos y solicitudes se conservarán como historial.`)) return;
-  const {error}=await supabase.from('employees').update({is_active:false,updated_by:currentUser.id}).eq('id',id);
+  const {error}=await sbClient.from('employees').update({is_active:false,updated_by:currentUser.id}).eq('id',id);
   if(error) return alert('No se pudo desactivar: '+error.message);
   await loadPortalData(); populateEmployeeSelector(); renderDirectoryTable(); alert('Colaborador desactivado.');
 }
@@ -1257,12 +1257,12 @@ async function testGeminiConnection() {
 
 async function saveRrhhChannels() {
   const val={whatsapp:document.getElementById('rrhhWhatsappInput').value.trim(),email:document.getElementById('rrhhEmailInput').value.trim(),webhook:document.getElementById('rrhhWebhookInput').value.trim()};
-  const {error}=await supabase.from('app_settings').upsert({company_id:companyId,setting_key:'rrhh_channels',setting_value:val,updated_by:currentUser.id},{onConflict:'company_id,setting_key'});
+  const {error}=await sbClient.from('app_settings').upsert({company_id:companyId,setting_key:'rrhh_channels',setting_value:val,updated_by:currentUser.id},{onConflict:'company_id,setting_key'});
   if(error) return alert('Error guardando canales: '+error.message); rrhhConfig=val; alert('Canales RRHH guardados en Supabase.');
 }
 async function saveKnowledgeBase() {
   knowledgeBase=document.getElementById('kbEditor').value;
-  const {error}=await supabase.from('rit_documents').upsert({company_id:companyId,title:'Reglamento Interno de Trabajo (RIT)',content:knowledgeBase,version:'1.0',is_published:true,sort_order:1,created_by:currentUser.id},{onConflict:'company_id,title,version'});
+  const {error}=await sbClient.from('rit_documents').upsert({company_id:companyId,title:'Reglamento Interno de Trabajo (RIT)',content:knowledgeBase,version:'1.0',is_published:true,sort_order:1,created_by:currentUser.id},{onConflict:'company_id,title,version'});
   if(error) return alert('Error guardando RIT: '+error.message); alert('Políticas RIT guardadas en Supabase.');
 }
 async function saveEmployeeRecord(src) {
@@ -1274,13 +1274,13 @@ async function saveEmployeeRecord(src) {
   const employmentTypeId=await getOrCreateLookup('employment_types',src.regimen||'TIEMPO COMPLETO');
   const payload={company_id:companyId,branch_id:branchId,job_position_id:positionId,employee_code:src.employee_code||src.numDoc,document_type:src.tipoDoc||'DNI',document_number:src.numDoc,first_name:first.join(' '),last_name:last,email:src.email||null,gender:src.sexo||null,birth_date:src.fechaNac||null,hire_date:src.fechaIngreso||null,vacation_days_balance:Number(src.vacaciones||0),uniform_status:src.uniformes||null,onboarding_percent:Number(src.onboarding||0),is_active:true,updated_by:currentUser.id};
   let q;
-  if(src.id && employees.some(e=>e.id===src.id)) q=await supabase.from('employees').update(payload).eq('id',src.id).select('id').single();
-  else q=await supabase.from('employees').insert({...payload,created_by:currentUser.id}).select('id').single();
+  if(src.id && employees.some(e=>e.id===src.id)) q=await sbClient.from('employees').update(payload).eq('id',src.id).select('id').single();
+  else q=await sbClient.from('employees').insert({...payload,created_by:currentUser.id}).select('id').single();
   if(q.error) throw q.error;
   const employeeId=q.data.id;
   const contract={employee_id:employeeId,employment_type_id:employmentTypeId,start_date:src.fechaIngreso||new Date().toISOString().slice(0,10),end_date:src.vencimientoContrato&&src.vencimientoContrato!=='INDETERMINADO'?src.vencimientoContrato:null,work_schedule:src.horario||null,status:'vigente',created_by:currentUser.id};
-  if(src.contract_id) { const cr=await supabase.from('employee_contracts').update(contract).eq('id',src.contract_id); if(cr.error) throw cr.error; }
-  else { const cr=await supabase.from('employee_contracts').insert(contract); if(cr.error) throw cr.error; }
+  if(src.contract_id) { const cr=await sbClient.from('employee_contracts').update(contract).eq('id',src.contract_id); if(cr.error) throw cr.error; }
+  else { const cr=await sbClient.from('employee_contracts').insert(contract); if(cr.error) throw cr.error; }
   return employeeId;
 }
 async function addManualEmployee(e) {
@@ -1327,8 +1327,8 @@ function resetToDefaultData() {
   alert('Esta aplicación ya no restaura datos de demostración. Los registros reales se administran en Supabase.');
 }
 document.addEventListener('DOMContentLoaded', async () => {
-  const {data}=await supabase.auth.getSession();
-  if(data.session) { currentUser=data.session.user; try { await loadPortalData(); if(employees.length) enterApp(); } catch(e) { await supabase.auth.signOut(); } }
+  const {data}=await sbClient.auth.getSession();
+  if(data.session) { currentUser=data.session.user; try { await loadPortalData(); if(employees.length) enterApp(); } catch(e) { await sbClient.auth.signOut(); } }
 });
 </script>
 </body>
