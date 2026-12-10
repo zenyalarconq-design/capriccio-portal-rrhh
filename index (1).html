@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Capriccio S.A.C. | Portal RRHH, Operaciones y Copiloto IA</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .glass-header { background: linear-gradient(135deg, #4c0519 0%, #881337 55%, #be123c 100%); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- ==================== PANTALLA DE ACCESO (LOGIN POR DNI O ADMIN RRHH) ==================== -->
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-rose-950 via-rose-900 to-slate-900">
+    <div class="max-w-md w-full bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/10">
+      <div class="glass-header p-6 text-white text-center">
+        <div class="w-14 h-14 rounded-2xl bg-amber-400 text-rose-950 font-extrabold text-2xl flex items-center justify-center mx-auto shadow-lg mb-3">
+          C
+        </div>
+        <h1 class="text-xl font-extrabold tracking-tight">CAPRICCIO S.A.C.</h1>
+        <p class="text-xs text-rose-100 mt-1">Portal del Colaborador &amp; Copiloto Inteligente RRHH</p>
+        <span class="inline-block mt-2 text-[10px] bg-white/15 px-2.5 py-0.5 rounded-full font-semibold">RUC 20129871297 • 29 Sedes Arequipa</span>
+      </div>
+
+      <!-- SELECTOR TIPO DE INGRESO -->
+      <div class="p-6 space-y-5">
+        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+          <button type="button" onclick="setLoginMode('colaborador')" id="btnModeColab" class="py-2 text-xs font-bold rounded-lg bg-white text-rose-900 shadow transition">
+            👤 Soy Colaborador
+          </button>
+          <button type="button" onclick="setLoginMode('rrhh')" id="btnModeRrhh" class="py-2 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition">
+            🛡️ RRHH / Jefatura
+          </button>
+        </div>
+
+        <!-- FORMULARIO COLABORADOR (SUPABASE AUTH) -->
+        <form id="formLoginColab" onsubmit="handleEmployeeLogin(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Correo electrónico corporativo</label>
+            <input id="loginEmployeeEmail" type="email" required autocomplete="username" placeholder="nombre@empresa.com" class="w-full text-sm font-semibold bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-rose-600" />
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Contraseña</label>
+            <input id="loginEmployeePassword" type="password" required autocomplete="current-password" placeholder="Tu contraseña" class="w-full text-sm font-semibold bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-rose-600" />
+            <p class="text-[11px] text-slate-500 mt-1.5">Acceso seguro. Cada colaborador solo podrá consultar su propia información.</p>
+          </div>
+          <div id="loginErrorMsg" class="hidden text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 p-2.5 rounded-xl"></div>
+          <button type="submit" class="w-full bg-rose-700 hover:bg-rose-800 text-white font-bold text-sm py-3 rounded-xl shadow-md transition">
+            Ingresar a Mi Portal →
+          </button>
+        </form>
+
+        <!-- FORMULARIO RRHH / JEFATURA -->
+        <form id="formLoginRrhh" onsubmit="handleAdminLogin(event)" class="hidden space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Correo de RRHH</label>
+            <input id="loginAdminEmail" type="email" required autocomplete="username" placeholder="rrhh@empresa.com" class="w-full text-sm font-semibold bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-rose-600" />
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Contraseña</label>
+            <input id="loginAdminPassword" type="password" required autocomplete="current-password" placeholder="Contraseña segura" class="w-full text-sm font-semibold bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-rose-600" />
+            <p class="text-[11px] text-slate-500 mt-1.5">El acceso de RRHH se controla mediante roles en la base de datos.</p>
+          </div>
+          <div id="adminErrorMsg" class="hidden text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 p-2.5 rounded-xl"></div>
+          <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm py-3 rounded-xl shadow-md transition">
+            Ingresar como Encargado RRHH / Operaciones →
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== APLICACIÓN PRINCIPAL (OCULTA HASTA LOGIN) ==================== -->
+  <div id="mainApp" class="hidden flex-1 flex flex-col">
+    
+    <!-- TOP NAVIGATION BAR -->
+    <header class="glass-header text-white shadow-lg sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-400 text-rose-950 font-extrabold flex items-center justify-center text-lg shadow">
+            C
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-extrabold text-lg tracking-tight">CAPRICCIO S.A.C.</h1>
+              <span id="roleBadgeHeader" class="text-[11px] bg-white/15 px-2.5 py-0.5 rounded-full font-semibold">Modo Colaborador</span>
+            </div>
+            <p class="text-xs text-rose-100">Portal RRHH, Operaciones &amp; Copiloto IA • 29 Sedes Arequipa</p>
+          </div>
+        </div>
+
+        <!-- NAVIGATION BUTTONS (FILTERED BY ROLE) -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="switchTab('colaborador')" id="tab-colaborador" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-rose-900 shadow transition">
+            👤 Mi Ficha + Copiloto IA
+          </button>
+          <button onclick="switchTab('tickets')" id="tab-tickets" class="hidden px-3.5 py-2 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition flex items-center gap-1.5">
+            📥 Bandeja RRHH <span id="ticketCountBadge" class="bg-amber-400 text-rose-950 px-1.5 py-0.2 rounded-full text-[10px] font-extrabold">0</span>
+          </button>
+          <button onclick="switchTab('operaciones')" id="tab-operaciones" class="hidden px-3.5 py-2 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition">
+            🏪 Padrón Tienda / 29 Sedes
+          </button>
+          <button onclick="switchTab('admin')" id="tab-admin" class="hidden px-3.5 py-2 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-rose-950 shadow transition">
+            ⚙️ Editar Base y Canales RRHH
+          </button>
+          <button onclick="logout()" class="px-3 py-2 rounded-lg text-xs font-bold bg-rose-950/60 hover:bg-rose-950 text-rose-100 border border-white/15 transition">
+            🚪 Salir
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN CONTAINER -->
+    <main class="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 flex-1">
+
+      <!-- ==================== TAB 1: VISTA COLABORADOR + COPILOTO IA ==================== -->
+      <section id="view-colaborador" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- LEFT COLUMN: DASHBOARD PERSONAL (7 COLS) -->
+        <div class="lg:col-span-7 space-y-5">
+          
+          <!-- SELECTOR SOLO VISIBLE SI INGRESÓ COMO ADMIN RRHH -->
+          <div id="adminEmployeeSwitcherBar" class="hidden bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Vista Supervisada (Modo RRHH)</span>
+              <p class="text-xs text-slate-500">Cambia de colaborador para auditar su ficha o simular su chat</p>
+            </div>
+            <select id="employeeSelector" onchange="selectEmployee(this.value)" class="bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-rose-600 focus:outline-none min-w-[260px]">
+            </select>
+          </div>
+
+          <!-- PROFILE HERO CARD -->
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+            <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div class="flex items-center gap-3.5">
+                <div id="empAvatar" class="w-14 h-14 rounded-2xl bg-rose-100 text-rose-800 font-extrabold text-xl flex items-center justify-center">
+                  BP
+                </div>
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h2 id="empName" class="text-lg font-extrabold text-slate-900">--</h2>
+                    <span id="empRegimenBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">--</span>
+                  </div>
+                  <p id="empRoleSede" class="text-sm font-medium text-slate-600 mt-0.5">--</p>
+                  <div class="flex flex-wrap gap-3 text-xs text-slate-500 mt-1.5">
+                    <span id="empDoc">Doc: --</span>
+                    <span>•</span>
+                    <span id="empIngreso">Ingreso: --</span>
+                    <span>•</span>
+                    <span id="empCumple">Cumpleaños: --</span>
+                  </div>
+                </div>
+              </div>
+              <div id="contractAlertPill" class="px-3 py-1.5 rounded-xl text-xs font-bold">
+                --
+              </div>
+            </div>
+
+            <!-- 4 KPI CARDS -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-4">
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-slate-500 uppercase">Vencimiento Contrato</span>
+                  <span class="text-base">📄</span>
+                </div>
+                <p id="kpiContrato" class="text-base font-extrabold text-slate-900 mt-1">--</p>
+                <p id="kpiContratoSub" class="text-xs text-slate-500 mt-0.5">--</p>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-slate-500 uppercase">Saldo Vacacional (Art. 40 RIT)</span>
+                  <span class="text-base">🌴</span>
+                </div>
+                <p id="kpiVacaciones" class="text-base font-extrabold text-slate-900 mt-1">--</p>
+                <p id="kpiVacacionesSub" class="text-xs text-slate-500 mt-0.5">--</p>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-slate-500 uppercase">Horario Asignado (Art. 18-21)</span>
+                  <span class="text-base">⏰</span>
+                </div>
+                <p id="kpiHorario" class="text-base font-extrabold text-slate-900 mt-1">--</p>
+                <p class="text-xs text-slate-500 mt-0.5">Tolerancia: 5 min/sem • Refrigerio: 45 min</p>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-slate-500 uppercase">Uniformes y Gafete (Art. 12 &amp; 54)</span>
+                  <span class="text-base">👕</span>
+                </div>
+                <p id="kpiUniformes" class="text-sm font-extrabold text-slate-900 mt-1">--</p>
+                <p class="text-xs text-slate-500 mt-0.5">Uso obligatorio y visible en turno</p>
+              </div>
+            </div>
+
+            <!-- ONBOARDING PROGRESS BAR -->
+            <div class="mt-4 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-bold text-amber-900">Progreso de Onboarding, Inducción BPM y Entrega de RIT (Art. 3 &amp; 7)</span>
+                <span id="kpiOnboardingPct" class="text-xs font-extrabold text-amber-900">100%</span>
+              </div>
+              <div class="w-full bg-amber-200/60 rounded-full h-2.5 overflow-hidden">
+                <div id="kpiOnboardingBar" class="bg-amber-500 h-2.5 rounded-full transition-all duration-300" style="width: 100%"></div>
+              </div>
+              <p id="kpiOnboardingNote" class="text-[11px] text-amber-800 mt-1.5">--</p>
+            </div>
+          </div>
+
+          <!-- QUICK SELF-SERVICE ACTIONS (ENVÍAN DIRECTO A RRHH) -->
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Enviar Solicitud o Ticket Directo a Encargado de RRHH</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <button onclick="openTicketModal('Vacaciones')" class="p-2.5 rounded-xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50/50 text-left transition">
+                <div class="text-base mb-1">🏖️</div>
+                <div class="text-xs font-bold text-slate-800">Pedir Vacaciones</div>
+                <div class="text-[10px] text-slate-500">Art. 40 RIT</div>
+              </button>
+              <button onclick="openTicketModal('Permiso / Cita Médica')" class="p-2.5 rounded-xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50/50 text-left transition">
+                <div class="text-base mb-1">🏥</div>
+                <div class="text-xs font-bold text-slate-800">Permiso / Cita</div>
+                <div class="text-[10px] text-slate-500">Art. 35 RIT (72h)</div>
+              </button>
+              <button onclick="openTicketModal('Uniforme / Gafete')" class="p-2.5 rounded-xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50/50 text-left transition">
+                <div class="text-base mb-1">🪪</div>
+                <div class="text-xs font-bold text-slate-800">Uniforme / Gafete</div>
+                <div class="text-[10px] text-slate-500">Art. 12 y 50 RIT</div>
+              </button>
+              <button onclick="openTicketModal('Constancia / Consulta RRHH')" class="p-2.5 rounded-xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50/50 text-left transition">
+                <div class="text-base mb-1">📑</div>
+                <div class="text-xs font-bold text-slate-800">Constancia / Ticket</div>
+                <div class="text-[10px] text-slate-500">Art. 53 y 61 RIT</div>
+              </button>
+            </div>
+
+            <!-- ESTADO DE MIS TICKETS ENVIADOS -->
+            <div id="myTicketsContainer" class="mt-4 pt-3 border-t border-slate-100 hidden">
+              <h4 class="text-[11px] font-bold uppercase text-slate-400 mb-2">Mis Solicitudes Enviadas a RRHH</h4>
+              <div id="myTicketsList" class="space-y-1.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: AI COPILOT CHAT (5 COLS) -->
+        <div class="lg:col-span-5 flex flex-col bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden h-[670px]">
+          <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-rose-600 flex items-center justify-center font-bold text-sm shadow">
+                🤖
+              </div>
+              <div>
+                <h3 class="text-sm font-bold">Copiloto RRHH &amp; Operaciones</h3>
+                <div class="flex items-center gap-1.5">
+                  <span id="aiStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                  <span id="aiStatusText" class="text-[11px] text-slate-300">Motor Local RIT Activo</span>
+                </div>
+              </div>
+            </div>
+            <button onclick="clearChat()" class="text-xs text-slate-400 hover:text-white px-2 py-1 rounded">Limpiar</button>
+          </div>
+
+          <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex gap-1.5 overflow-x-auto scrollbar-thin">
+            <button onclick="askPreset('¿Cuándo vence mi contrato y cuánto dura mi periodo de prueba?')" class="shrink-0 text-[11px] bg-white border border-slate-200 hover:border-rose-400 px-2.5 py-1 rounded-full font-medium text-slate-700">
+              ¿Cuándo vence mi contrato?
+            </button>
+            <button onclick="askPreset('¿Cuántos días de vacaciones me corresponden y cómo se fraccionan?')" class="shrink-0 text-[11px] bg-white border border-slate-200 hover:border-rose-400 px-2.5 py-1 rounded-full font-medium text-slate-700">
+              Reglas de vacaciones
+            </button>
+            <button onclick="askPreset('¿Cuál es la tolerancia de tardanza y tiempo de refrigerio?')" class="shrink-0 text-[11px] bg-white border border-slate-200 hover:border-rose-400 px-2.5 py-1 rounded-full font-medium text-slate-700">
+              Tardanzas y refrigerio
+            </button>
+            <button onclick="askPreset('¿Qué documentos debo presentar en mi onboarding?')" class="shrink-0 text-[11px] bg-white border border-slate-200 hover:border-rose-400 px-2.5 py-1 rounded-full font-medium text-slate-700">
+              Requisitos Onboarding
+            </button>
+          </div>
+
+          <div id="chatMessages" class="flex-1 p-4 overflow-y-auto space-y-3 scrollbar-thin bg-slate-50/40">
+          </div>
+
+          <form onsubmit="handleSendMessage(event)" class="p-3 bg-white border-t border-slate-200 flex gap-2">
+            <input id="chatInput" type="text" placeholder="Pregunta sobre RIT Capriccio, contratos, turnos..." class="flex-1 text-xs bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-rose-600" />
+            <button type="submit" class="bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow transition">
+              Enviar
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: BANDEJA DE TICKETS Y SOLICITUDES RRHH ==================== -->
+      <section id="view-tickets" class="hidden space-y-5">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">📥 Bandeja Central de Solicitudes y Tickets — Encargado RRHH</h2>
+            <p class="text-xs text-slate-500">Gestiona vacaciones, permisos, uniformes y tickets escalados desde las 29 sedes de Capriccio S.A.C.</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="exportTicketsCsv()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow">
+              📊 Descargar Reporte Tickets (.CSV)
+            </button>
+          </div>
+        </div>
+
+        <div id="rrhhTicketsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: GESTIÓN TIENDA / 29 SEDES ==================== -->
+      <section id="view-operaciones" class="hidden space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold text-slate-500 uppercase">Alcance Cadena Capriccio</span>
+            <p class="text-2xl font-extrabold text-slate-900 mt-1">29 Sedes AQP</p>
+            <p class="text-xs text-emerald-600 font-semibold mt-1">~500 colaboradores • Modelo: AQP Lambramani</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold text-slate-500 uppercase">Contratos por Vencer (≤ 30 días)</span>
+            <p id="statExpiring" class="text-2xl font-extrabold text-rose-700 mt-1">0</p>
+            <p class="text-xs text-slate-500 mt-1">Requieren evaluación antes de cierre</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold text-slate-500 uppercase">Distribución Régimen (Tienda)</span>
+            <p id="statRegimen" class="text-lg font-extrabold text-slate-900 mt-1">--</p>
+            <p class="text-xs text-slate-500 mt-1">Art. 40 RIT: 30d FT / 6d Part-Time</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold text-slate-500 uppercase">Onboarding / Uniformes Pendientes</span>
+            <p id="statOnboardingPending" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+            <p class="text-xs text-slate-500 mt-1">En periodo de prueba (Art. 14 RIT)</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">Padrón de Personal — Tienda Modelo (AQP LAMBRAMANI SAC)</h2>
+              <p class="text-xs text-slate-500">Haz clic en cualquier fila para abrir su ficha en el Copiloto IA</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <input id="searchTableInput" oninput="renderDirectoryTable()" type="text" placeholder="Buscar nombre, DNI o cargo..." class="text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-600" />
+              <select id="filterRegimenSelect" onchange="renderDirectoryTable()" class="text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2">
+                <option value="ALL">Todos los regímenes</option>
+                <option value="TIEMPO COMPLETO">Tiempo Completo</option>
+                <option value="MEDIO TIEMPO">Medio Tiempo (Part-Time)</option>
+              </select>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                  <th class="py-3 px-4">Colaborador</th>
+                  <th class="py-3 px-3">Doc.</th>
+                  <th class="py-3 px-3">Cargo</th>
+                  <th class="py-3 px-3">Régimen</th>
+                  <th class="py-3 px-3">Ingreso</th>
+                  <th class="py-3 px-3">Venc. Contrato</th>
+                  <th class="py-3 px-3">Horario</th>
+                  <th class="py-3 px-3">Onboarding / Uniforme</th><th class="py-3 px-3">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="directoryTableBody" class="divide-y divide-slate-100 text-xs">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: EDITAR Y ALIMENTAR WEB (SOLO ADMIN RRHH) ==================== -->
+      <section id="view-admin" class="hidden space-y-6">
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="text-base font-extrabold text-amber-950">Centro de Control Editable — Solo Encargado RRHH</h2>
+            <p class="text-xs text-amber-800 mt-0.5">Los colaboradores que ingresan con su DNI no ven esta pestaña. Configura aquí la IA, los canales de recepción de tickets y la planilla.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="exportFullBackup()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow">
+              💾 Exportar Respaldo (.JSON)
+            </button>
+            <label class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer shadow-sm">
+              📂 Restaurar Respaldo
+              <input type="file" accept=".json" onchange="importFullBackup(event)" class="hidden" />
+            </label>
+            <button onclick="resetToDefaultData()" class="px-3 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold">
+              ↺ Restaurar Datos Originales
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- LEFT COLUMN: API KEY + CANALES DE RECEPCIÓN RRHH + EXCEL + ADD EMP -->
+          <div class="lg:col-span-5 space-y-5">
+            
+            <!-- 1. CONEXIÓN GEMINI API REAL -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold text-slate-900">🔑 1. Conectar Cerebro IA Real (Google Gemini API)</h3>
+                <span id="adminApiBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Sin verificar</span>
+              </div>
+              <p class="text-[11px] text-slate-500">La integración de IA requiere una función segura del servidor. No ingreses claves privadas en el navegador; este campo queda deshabilitado.</p>
+              <div class="flex flex-wrap gap-2">
+                <input id="apiKeyInput" type="password" disabled placeholder="Se habilitará mediante función segura" class="flex-1 min-w-[180px] text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+                <button type="button" disabled onclick="saveApiKey()" class="bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl">Guardar</button>
+                <button type="button" onclick="testGeminiConnection()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs">⚡ Probar Conexión</button>
+              </div>
+              <div id="apiTestResult" class="hidden text-[11px] p-3 rounded-xl border font-mono whitespace-pre-wrap"></div>
+            </div>
+
+            <!-- 2. CONFIGURACIÓN DESTINO DE TICKETS RRHH (WHATSAPP, CORREO Y GOOGLE SHEETS) -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+              <h3 class="text-sm font-extrabold text-slate-900">📬 2. Canales de Recepción del Encargado RRHH</h3>
+              <p class="text-xs text-slate-500">Define a dónde llegan las solicitudes de vacaciones, permisos y tickets de los colaboradores:</p>
+              <div class="space-y-2.5 text-xs">
+                <div>
+                  <label class="font-bold text-slate-700 block mb-0.5">WhatsApp Encargado RRHH (con código país 51)</label>
+                  <input id="rrhhWhatsappInput" placeholder="Ej. 51959123456" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+                </div>
+                <div>
+                  <label class="font-bold text-slate-700 block mb-0.5">Correo Electrónico RRHH</label>
+                  <input id="rrhhEmailInput" placeholder="Ej. rrhh@capriccio.com.pe" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+                </div>
+                <div>
+                  <label class="font-bold text-slate-700 block mb-0.5">Webhook Google Sheets / Apps Script (Opcional)</label>
+                  <input id="rrhhWebhookInput" placeholder="https://script.google.com/macros/s/..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+                </div>
+                <div>
+                  <label class="font-bold text-slate-700 block mb-0.5">(Deshabilitado) Acceso RRHH</label>
+                  <input id="adminPinInput" disabled value="Gestionado por Supabase Auth" class="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2" />
+                </div>
+                <button onclick="saveRrhhChannels()" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl">
+                  Guardar Configuración de Destino RRHH
+                </button>
+              </div>
+            </div>
+
+            <!-- 3. ALIMENTAR DESDE EXCEL / CSV DE CUALQUIER TIENDA -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+              <h3 class="text-sm font-extrabold text-slate-900">📊 3. Cargar o Sumar Excel (.xlsx / .csv) de Tiendas</h3>
+              <div class="flex flex-wrap gap-2">
+                <label class="flex-1 text-center px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow">
+                  ⬆️ Subir Excel (.xlsx / .csv)
+                  <input type="file" accept=".xlsx,.xls,.csv" onchange="handleExcelUpload(event)" class="hidden" />
+                </label>
+                <select id="excelImportMode" class="text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 font-semibold">
+                  <option value="replace">Reemplazar lista actual</option>
+                  <option value="append">Sumar a la lista (Multisede)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- 4. AGREGAR TRABAJADOR MANUALMENTE -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+              <h3 class="text-sm font-extrabold text-slate-900">➕ 4. Agregar Nuevo Colaborador</h3>
+              <form onsubmit="addManualEmployee(event)" class="grid grid-cols-2 gap-2.5 text-xs">
+                <input id="newNombre" required placeholder="Apellidos y Nombres" class="col-span-2 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+                <input id="newDoc" required placeholder="DNI / CE" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+                <input id="newSede" value="AQP Lambramani" required placeholder="Sede" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+                <input id="newCargo" required placeholder="Cargo" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+                <select id="newRegimen" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2">
+                  <option value="TIEMPO COMPLETO">TIEMPO COMPLETO</option>
+                  <option value="MEDIO TIEMPO">MEDIO TIEMPO</option>
+                </select>
+                <input id="newIngreso" type="date" value="2026-11-23" required class="bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5" />
+                <input id="newVencimiento" value="2027-02-28" required placeholder="Fin Contrato" class="bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5" />
+                <input id="newHorario" value="08:00 - 16:45 (45m ref.)" placeholder="Horario" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+                <input id="newUniformes" value="Entregado (2 juegos + Gafete)" placeholder="Estado Uniformes" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+                <button type="submit" class="col-span-2 bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl mt-1">
+                  Guardar Colaborador
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: EDITABLE KNOWLEDGE BASE (RIT CAPRICCIO SAC) -->
+          <div class="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">📚 5. Base de Conocimiento Editable (RIT Capriccio S.A.C.)</h3>
+                <p class="text-xs text-slate-500">Edita o agrega artículos oficiales del Reglamento Interno de Trabajo.</p>
+              </div>
+              <button onclick="saveKnowledgeBase()" class="bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold px-4 py-2 rounded-xl shadow">
+                Guardar Políticas
+              </button>
+            </div>
+            <textarea id="kbEditor" rows="28" class="w-full text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl p-3.5 leading-relaxed focus:outline-none focus:ring-2 focus:ring-rose-600"></textarea>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- MODAL DE CREACIÓN Y ENVÍO DE SOLICITUD / TICKET A RRHH -->
+  <div id="ticketModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="modalTitle" class="text-base font-extrabold text-slate-900">Nueva Solicitud a RRHH</h3>
+        <button onclick="closeTicketModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div id="modalEmployeeSummary" class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-slate-700"></div>
+
+        <!-- CAMPO EXTRA SI ES VACACIONES -->
+        <div id="vacationDaysField" class="hidden grid grid-cols-2 gap-2">
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">Días solicitados</label>
+            <input id="ticketDaysInput" type="number" min="1" max="30" value="7" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+          </div>
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">Fecha de inicio deseada</label>
+            <input id="ticketStartDateInput" type="date" value="2026-12-10" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2" />
+          </div>
+        </div>
+
+        <div>
+          <label class="font-bold text-slate-700 block mb-1">Detalle o motivo de tu solicitud / consulta:</label>
+          <textarea id="ticketDetailInput" rows="3" placeholder="Escribe aquí los detalles para el encargado de RRHH..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-rose-600"></textarea>
+        </div>
+      </div>
+
+      <div class="space-y-2 pt-2 border-t border-slate-100">
+        <button onclick="submitTicketInternal()" class="w-full py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold shadow">
+          ✓ Registrar en Bandeja RRHH (y Google Sheets si está activo)
+        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="sendTicketWhatsApp()" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs">
+            📲 Enviar por WhatsApp RRHH
+          </button>
+          <button onclick="sendTicketEmail()" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shadow-xs">
+            ✉️ Enviar por Correo RRHH
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ==================== 1. DATOS REALES DE AQP LAMBRAMANI - DATA.xlsx ====================
+const DEFAULT_EMPLOYEES = []; // No se publican datos personales reales en el código fuente.
+
+const DEFAULT_KB = `REGLAMENTO INTERNO DE TRABAJO (RIT) — CAPRICCIO S.A.C. (RUC: 20129871297)
+Documento N° RRHH-REG-0001 | Cadena de Restaurantes (29 sedes en Arequipa, ~500 colaboradores)
+
+[TÍTULO II - ADMISIÓN, ONBOARDING Y PERIODO DE PRUEBA]
+• Artículo 7° (Requisitos de Ingreso / Onboarding): Ser mayor de edad, aprobar evaluaciones y presentar ficha de personal con foto, copia de DNI (trabajador, cónyuge e hijos), copia de Carnet de Sanidad, recibo de agua/luz + Declaración Jurada de domicilio, certificado de trabajo anterior, CV, antecedentes policiales/penales (Sistema Vocati) y Certijoven o Certiadulto.
+• Artículo 12° (Gafete / Fotocheck): El personal de atención al cliente recibirá un gafete con su nombre de uso personal e intransferible, obligatorio y visible durante toda su permanencia y devolución obligatoria al cese.
+• Artículo 13° (Legajo Personal): El trabajador debe comunicar a RRHH cualquier cambio en sus datos personales o domicilio en un plazo máximo de 10 días.
+• Artículo 14° (Periodo de Prueba): Los 3 primeros meses de trabajo corresponden al periodo de prueba legal. Puede ampliarse por escrito hasta 6 meses para personal calificado/confianza y 1 año para dirección.
+• Artículo 15°-17° (Rotaciones y Traslados entre Sedes): La empresa puede disponer rotaciones periódicas o traslados entre tiendas por necesidad operativa del servicio sin afectar derechos laborales.
+
+[TÍTULO III - JORNADA, HORARIOS, REFRIGERIO Y HORAS EXTRAS]
+• Artículo 18°-19° (Jornada Ordinaria): Máximo 8 horas diarias y/o 48 horas semanales. La empresa fija y adecúa los horarios según las necesidades comerciales de cada tienda.
+• Artículo 21° (Refrigerio): No menor de 45 minutos, no forma parte de la jornada de trabajo y no puede excederse ni fraccionarse.
+• Artículo 22°-23° (Horas Extras): Voluntarias y requieren autorización previa de Administración comunicada a RRHH. Sobretasa del 25% las 2 primeras horas y 35% las restantes (o compensación con descanso previo acuerdo). El tiempo de cambio de uniforme o refrigerio no es hora extra.
+
+[TÍTULO IV - ASISTENCIA, TARDANZAS E INASISTENCIAS]
+• Artículo 25° (Control y Tolerancia): Registro personal obligatorio de ingreso, refrigerio y salida. Tolerancia excepcional de 5 minutos semanales. Marcar por otro compañero es falta grave.
+• Artículo 27°-28° (Tardanzas): Pasada la hora de ingreso se descuenta proporcionalmente. La tardanza reiterada se sanciona hasta con despido.
+• Artículo 30°-31° (Inasistencias): Avisar a Administración/RRHH dentro de las 2 horas siguientes al inicio de turno y justificar documentalmente dentro del tercer día (CITT de EsSalud o certificado visado por MINSA). Más de 3 días consecutivos injustificados constituye abandono de trabajo (falta grave).
+
+[TÍTULO V - PERMISOS Y LICENCIAS]
+• Artículo 35° (Permisos):
+  - Motivos personales: Sin goce de haber, solicitados con 72 horas de anticipación.
+  - Citas médicas: Con goce de haber presentando constancia de atención médica.
+  - Lactancia materna: 1 hora diaria al término del descanso postnatal hasta que el hijo cumpla 1 año (adicional a 1 hora de uso de lactario según Art. 90°).
+• Artículo 38° (Licencias con Goce): Enfermedad (CITT), paternidad (10 días hábiles consecutivos avisando con 15 días), maternidad (49 días prenatal + 49 postnatal), adopción (30 días), fallecimiento/enfermedad grave de familiar directo (7 días calendario).
+
+[TÍTULO VI - DESCANSOS Y VACACIONES]
+• Artículo 40° (Descanso Vacacional):
+  - Tiempo Completo (8h/48h): 30 días naturales anuales al cumplir el año de servicios. Puede fraccionarse en un bloque de 15 días (o 7+8 días) y otro bloque de 15 días fraccionable desde 1 día (incluyendo al menos 2 sábados y 2 domingos). Venta máxima de 15 días previo acuerdo.
+  - Medio Tiempo (Part-Time): 6 días naturales al año de trabajo consecutivo, otorgados en una sola fecha (Art. 40° inc. b y h).
+
+[TÍTULO VII, VIII, IX y XIII - PAGOS, UNIFORMES, BPM Y SEGURIDAD]
+• Artículo 42°-43° (Remuneraciones): Pagadas el último día de cada mes en el banco elegido por el trabajador (comunicar cuenta dentro de los 10 primeros días hábiles). Boletas físicas firmadas.
+• Artículo 50° inc. m) y Art. 54° inc. l) (Uniformes): La empresa proporciona uniformes y EPP según el puesto. Es obligación usarlos limpios y en buen estado durante toda la jornada.
+• Artículo 54° inc. jj) (Calidad y BPM): Cumplimiento obligatorio de Buenas Prácticas de Manufactura (BPM) e inocuidad alimentaria.
+• Artículo 66° (Seguridad y Salud): Participación obligatoria en simulacros, uso de EPP y reporte inmediato de accidentes o fallas de equipos.
+• Artículo 116°-118° (Renuncia y Liquidación): Renuncia con 30 días naturales de anticipación. Liquidación y certificado de trabajo entregados dentro de las 48 horas posteriores al cese.`;
+
+const DEFAULT_TICKETS = [];
+
+// ==================== STATE & SUPABASE ====================
+const SUPABASE_URL = 'https://rzmajnzfldmjgtbbnhld.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable__bVuZ0v3zrqlULB6q1yhJw_HS_W04bh';
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+let employees = [];
+let knowledgeBase = DEFAULT_KB;
+let tickets = [];
+let geminiApiKey = ''; // No se almacena ninguna clave privada en el navegador.
+let rrhhConfig = { whatsapp: '', email: '', webhook: '' };
+let userRole = null;
+let currentEmpId = null;
+let currentUser = null;
+let currentProfile = null;
+let companyId = null;
+let activeTicketType = 'Consulta RRHH';
+
+const isoDate = v => v ? String(v).slice(0,10) : '';
+const fromEmployeeRow = (r, contract=null) => ({
+  id:r.id, dbId:r.id, employee_code:r.employee_code, razonSocial:'CAPRICCIO S.A.C.', sede:r.branches?.name || '', tipoDoc:r.document_type,
+  numDoc:r.document_number, nombre:[r.last_name,r.first_name].filter(Boolean).join(' ').trim(), sexo:r.gender||'',
+  fechaNac:isoDate(r.birth_date), mesNac:r.birth_date?new Date(r.birth_date+'T00:00:00').toLocaleDateString('es-PE',{month:'long'}).toUpperCase():'',
+  fechaIngreso:isoDate(r.hire_date), vencimientoContrato:contract?.end_date?isoDate(contract.end_date):'INDETERMINADO',
+  cargo:r.job_positions?.name||'', regimen:contract?.employment_types?.name||'TIEMPO COMPLETO', horario:contract?.work_schedule||'',
+  onboarding:r.onboarding_percent??0, uniformes:r.uniform_status||'Pendiente', vacaciones:Number(r.vacation_days_balance||0),
+  branch_id:r.branch_id, position_id:r.job_position_id, contract_id:contract?.id||null, email:r.email||''
+});
+async function getOrCreateLookup(table, name, extra={}) {
+  let q=await supabase.from(table).select('id').eq('company_id',companyId).eq('name',name).maybeSingle();
+  if(q.error) throw q.error;
+  if(q.data) return q.data.id;
+  const ins=await supabase.from(table).insert({company_id:companyId,name,...extra}).select('id').single();
+  if(ins.error) throw ins.error;
+  return ins.data.id;
+}
+async function loadPortalData() {
+  const c=await supabase.from('companies').select('id').eq('trade_name','Capriccio').maybeSingle();
+  if(c.error) throw c.error;
+  if(!c.data) throw new Error('No se encontró la empresa Capriccio en la base de datos.');
+  companyId=c.data.id;
+  const prof=await supabase.from('profiles').select('user_id,employee_id,role,display_name').eq('user_id',currentUser.id).single();
+  if(prof.error) throw new Error('Tu usuario todavía no tiene un perfil habilitado en RRHH. Solicita a un administrador que vincule tu cuenta.');
+  currentProfile=prof.data; userRole=prof.data.role==='rrhh_admin'?'rrhh':'colaborador';
+  let eq=supabase.from('employees').select('*,branches(name),job_positions(name),employee_contracts(*,employment_types(name))').eq('company_id',companyId).eq('is_active',true).order('last_name');
+  if(userRole!=='rrhh') eq=eq.eq('auth_user_id',currentUser.id);
+  const er=await eq;
+  if(er.error) throw er.error;
+  employees=(er.data||[]).map(r=>fromEmployeeRow(r,(r.employee_contracts||[]).sort((a,b)=>String(b.start_date).localeCompare(String(a.start_date)))[0]));
+  if(userRole==='rrhh') {
+    const tr=await supabase.from('rrhh_tickets').select('*,employees!inner(id,first_name,last_name,document_number,branches(name),job_positions(name))').order('created_at',{ascending:false});
+    if(tr.error) throw tr.error;
+    tickets=(tr.data||[]).map(t=>({id:String(t.ticket_number),dbId:t.id,empId:t.employee_id,numDoc:t.employees.document_number,nombre:[t.employees.last_name,t.employees.first_name].join(' '),sede:t.employees.branches?.name||'',cargo:t.employees.job_positions?.name||'',tipo:t.category,detalle:t.description,estado:t.status.toUpperCase(),fecha:new Date(t.created_at).toLocaleString('es-PE'),dias:Number(t.requested_days||0)}));
+  } else if(employees[0]) {
+    const tr=await supabase.from('rrhh_tickets').select('*').eq('employee_id',employees[0].id).order('created_at',{ascending:false});
+    if(tr.error) throw tr.error;
+    tickets=(tr.data||[]).map(t=>({id:String(t.ticket_number),dbId:t.id,empId:t.employee_id,tipo:t.category,detalle:t.description,estado:t.status.toUpperCase(),fecha:new Date(t.created_at).toLocaleString('es-PE'),dias:Number(t.requested_days||0)}));
+  }
+  const kb=await supabase.from('rit_documents').select('title,content').eq('company_id',companyId).eq('is_published',true).order('sort_order');
+  if(kb.error) throw kb.error;
+  if(kb.data?.length) knowledgeBase=kb.data.map(x=>x.title+'\n'+x.content).join('\n\n');
+  const cfg=await supabase.from('app_settings').select('setting_key,setting_value').eq('company_id',companyId);
+  if(!cfg.error) cfg.data.forEach(x=>{ if(x.setting_key==='rrhh_channels') rrhhConfig={...rrhhConfig,...x.setting_value}; });
+  currentEmpId=userRole==='rrhh'?(employees[0]?.id||null):(employees[0]?.id||null);
+}
+async function signIn(email,password,expectedRole) {
+  const {data,error}=await supabase.auth.signInWithPassword({email,password});
+  if(error) throw error;
+  currentUser=data.user;
+  try {
+    await loadPortalData();
+    if(expectedRole==='rrhh' && userRole!=='rrhh') throw new Error('Esta cuenta no tiene permisos de RRHH.');
+    if(expectedRole==='colaborador' && userRole==='rrhh') { /* RRHH también puede consultar el portal supervisado. */ }
+    if(!employees.length) throw new Error('Tu cuenta aún no está vinculada a una ficha de colaborador. Contacta a RRHH.');
+    enterApp();
+  } catch(err) { await supabase.auth.signOut(); currentUser=null; throw err; }
+}
+function setLoginMode(mode) {
+  const isColab=mode==='colaborador';
+  document.getElementById('formLoginColab').classList.toggle('hidden',!isColab);
+  document.getElementById('formLoginRrhh').classList.toggle('hidden',isColab);
+  document.getElementById('btnModeColab').className=isColab?'py-2 text-xs font-bold rounded-lg bg-white text-rose-900 shadow transition':'py-2 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition';
+  document.getElementById('btnModeRrhh').className=!isColab?'py-2 text-xs font-bold rounded-lg bg-white text-rose-900 shadow transition':'py-2 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition';
+}
+async function handleEmployeeLogin(e) {
+  e.preventDefault(); const err=document.getElementById('loginErrorMsg');
+  try { err.classList.add('hidden'); await signIn(document.getElementById('loginEmployeeEmail').value.trim(),document.getElementById('loginEmployeePassword').value,'colaborador'); }
+  catch(ex) { err.textContent=ex.message||'No fue posible iniciar sesión.'; err.classList.remove('hidden'); }
+}
+async function handleAdminLogin(e) {
+  e.preventDefault(); const err=document.getElementById('adminErrorMsg');
+  try { err.classList.add('hidden'); await signIn(document.getElementById('loginAdminEmail').value.trim(),document.getElementById('loginAdminPassword').value,'rrhh'); }
+  catch(ex) { err.textContent=ex.message||'No fue posible iniciar sesión.'; err.classList.remove('hidden'); }
+}
+function enterApp() {
+  document.getElementById('loginScreen').classList.add('hidden'); document.getElementById('mainApp').classList.remove('hidden');
+  const isAdmin=userRole==='rrhh';
+  document.getElementById('roleBadgeHeader').textContent=isAdmin?'🛡️ Encargado RRHH / Operaciones':'👤 Portal Personal Colaborador';
+  ['tickets','operaciones','admin'].forEach(t=>document.getElementById('tab-'+t).classList.toggle('hidden',!isAdmin));
+  document.getElementById('adminEmployeeSwitcherBar').classList.toggle('hidden',!isAdmin);
+  document.getElementById('kbEditor').value=knowledgeBase;
+  document.getElementById('apiKeyInput').value='';
+  document.getElementById('rrhhWhatsappInput').value=rrhhConfig.whatsapp||'';
+  document.getElementById('rrhhEmailInput').value=rrhhConfig.email||'';
+  document.getElementById('rrhhWebhookInput').value=rrhhConfig.webhook||'';
+  document.getElementById('adminPinInput').value='Gestionado por Supabase Auth';
+  updateApiStatusUI(); populateEmployeeSelector();
+  if(currentEmpId) selectEmployee(currentEmpId); else document.getElementById('empName').textContent='Sin colaborador vinculado';
+  renderTicketsViews(); switchTab('colaborador');
+}
+async function logout() {
+  await supabase.auth.signOut(); currentUser=null; currentProfile=null; userRole=null; employees=[]; tickets=[]; currentEmpId=null;
+  document.getElementById('mainApp').classList.add('hidden'); document.getElementById('loginScreen').classList.remove('hidden');
+  ['loginEmployeeEmail','loginEmployeePassword','loginAdminEmail','loginAdminPassword'].forEach(id=>document.getElementById(id).value='');
+}
+// ==================== NAVIGATION TABS ====================
+function switchTab(tab) {
+  ['colaborador', 'tickets', 'operaciones', 'admin'].forEach(t => {
+    document.getElementById(`view-${t}`).classList.add('hidden');
+    const btn = document.getElementById(`tab-${t}`);
+    if (!btn.classList.contains('hidden')) {
+      if (t === 'admin') {
+        btn.className = 'px-3.5 py-2 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-rose-950 shadow transition';
+      } else {
+        btn.className = 'px-3.5 py-2 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition flex items-center gap-1.5';
+      }
+    }
+  });
+  document.getElementById(`view-${tab}`).classList.remove('hidden');
+  const activeBtn = document.getElementById(`tab-${tab}`);
+  if (tab !== 'admin') {
+    activeBtn.className = 'px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-rose-900 shadow transition flex items-center gap-1.5';
+  }
+  if (tab === 'operaciones') renderDirectoryTable();
+  if (tab === 'tickets') renderTicketsViews();
+}
+
+function updateApiStatusUI() {
+  const dot = document.getElementById('aiStatusDot');
+  const txt = document.getElementById('aiStatusText');
+  const badge = document.getElementById('adminApiBadge');
+  if (geminiApiKey && geminiApiKey.trim().length > 10) {
+    dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+    txt.textContent = 'Gemini IA Conectado en Vivo (RIT + Planilla)';
+    if (badge) {
+      badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+      badge.textContent = 'Clave Guardada';
+    }
+  } else {
+    dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+    txt.textContent = 'Motor Local RIT Activo';
+    if (badge) {
+      badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
+      badge.textContent = 'Sin API Key';
+    }
+  }
+}
+
+// ==================== EMPLOYEE DASHBOARD ====================
+function populateEmployeeSelector() {
+  const sel = document.getElementById('employeeSelector');
+  sel.innerHTML = employees.map(e => `<option value="${e.id}">${e.nombre} — ${e.cargo} (${e.numDoc})</option>`).join('');
+  sel.value = currentEmpId || '';
+  sel.disabled = !employees.length;
+}
+
+function getDaysRemaining(dateStr) {
+  if (!dateStr || dateStr.toUpperCase().includes('INDETERMINADO')) return null;
+  const target = new Date(dateStr + 'T00:00:00');
+  const today = new Date(); today.setHours(0,0,0,0);
+  const diff = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+  return isNaN(diff) ? null : diff;
+}
+
+function selectEmployee(id) {
+  currentEmpId = id;
+  const emp = employees.find(e => e.id === id) || employees[0];
+  if (!emp) return;
+
+  const initials = emp.nombre.split(' ').slice(0, 2).map(n => n[0]).join('');
+  document.getElementById('empAvatar').textContent = initials;
+  document.getElementById('empName').textContent = emp.nombre;
+  document.getElementById('empRegimenBadge').textContent = emp.regimen;
+  document.getElementById('empRoleSede').textContent = `${emp.cargo} • Sede: ${emp.sede} (${emp.razonSocial})`;
+  document.getElementById('empDoc').textContent = `${emp.tipoDoc}: ${emp.numDoc}`;
+  document.getElementById('empIngreso').textContent = `Ingreso: ${emp.fechaIngreso}`;
+  document.getElementById('empCumple').textContent = `Cumpleaños: ${emp.mesNac}`;
+
+  const daysLeft = getDaysRemaining(emp.vencimientoContrato);
+  const pill = document.getElementById('contractAlertPill');
+  if (daysLeft === null) {
+    document.getElementById('kpiContrato').textContent = 'INDETERMINADO';
+    document.getElementById('kpiContratoSub').textContent = 'Vínculo estable • Superó periodo de prueba';
+    pill.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+    pill.textContent = '✓ Contrato Indeterminado';
+  } else if (daysLeft <= 15) {
+    document.getElementById('kpiContrato').textContent = `${emp.vencimientoContrato} (${daysLeft} días)`;
+    document.getElementById('kpiContratoSub').textContent = '⚠️ Alerta RRHH: Requiere evaluación de renovación';
+    pill.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 animate-pulse';
+    pill.textContent = `⚠️ Vence en ${daysLeft} días`;
+  } else {
+    document.getElementById('kpiContrato').textContent = `${emp.vencimientoContrato} (${daysLeft} días)`;
+    document.getElementById('kpiContratoSub').textContent = 'Contrato sujeto a modalidad vigente';
+    pill.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200';
+    pill.textContent = `⏳ Vigente (${daysLeft}d)`;
+  }
+
+  const isPT = emp.regimen === 'MEDIO TIEMPO';
+  document.getElementById('kpiVacaciones').textContent = `${emp.vacaciones} días disponibles`;
+  document.getElementById('kpiVacacionesSub').textContent = isPT
+    ? 'Régimen Part-Time: 6 días/año en 1 bloque (Art. 40 h)'
+    : 'Régimen Full-Time: 30 días/año fraccionables (Art. 40 d)';
+
+  document.getElementById('kpiHorario').textContent = emp.horario;
+  document.getElementById('kpiUniformes').textContent = emp.uniformes;
+
+  document.getElementById('kpiOnboardingPct').textContent = `${emp.onboarding}%`;
+  document.getElementById('kpiOnboardingBar').style.width = `${emp.onboarding}%`;
+  document.getElementById('kpiOnboardingNote').textContent = emp.onboarding < 100
+    ? 'Pendiente: Completar evaluación BPM, verificación de legajo (Art. 7) y entrega de 2do uniforme.'
+    : 'Legajo completo (Art. 7), RIT entregado por correo (Art. 3) y capacitación BPM aprobada.';
+
+  renderTicketsViews();
+
+  const chatBox = document.getElementById('chatMessages');
+  chatBox.innerHTML = '';
+  appendMessage('ai', `¡Hola **${emp.nombre.split(' ')[0]}**! Soy el Copiloto de **Capriccio S.A.C.** (Sede **${emp.sede}**).\n\nTengo tu ficha activa como **${emp.cargo}** (${emp.regimen}) y el **RIT Oficial (N° RRHH-REG-0001)**. ¿En qué te ayudo hoy?`);
+}
+
+// ==================== COPILOT CHAT ENGINE ====================
+function appendMessage(sender, text, sourceTag = '') {
+  const box = document.getElementById('chatMessages');
+  const div = document.createElement('div');
+  div.className = sender === 'user' ? 'flex justify-end' : 'flex justify-start';
+
+  const formatted = text
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>');
+
+  if (sender === 'user') {
+    div.innerHTML = `<div class="max-w-[85%] bg-rose-700 text-white text-xs rounded-2xl rounded-br-sm px-3.5 py-2.5 shadow-xs">${formatted}</div>`;
+  } else {
+    div.innerHTML = `
+      <div class="max-w-[90%] bg-white border border-slate-200 text-slate-800 text-xs rounded-2xl rounded-bl-sm px-3.5 py-2.5 shadow-xs space-y-1.5">
+        <div>${formatted}</div>
+        ${sourceTag ? `<div class="pt-1 border-t border-slate-100 text-[10px] font-bold text-rose-700">📌 ${sourceTag}</div>` : ''}
+      </div>`;
+  }
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function askPreset(q) {
+  document.getElementById('chatInput').value = q;
+  handleSendMessage(new Event('submit'));
+}
+
+function clearChat() {
+  selectEmployee(currentEmpId);
+}
+
+async function handleSendMessage(e) {
+  e.preventDefault();
+  const input = document.getElementById('chatInput');
+  const query = input.value.trim();
+  if (!query) return;
+
+  input.value = '';
+  appendMessage('user', query);
+
+  const emp = employees.find(x => x.id === currentEmpId) || employees[0];
+
+  if (geminiApiKey && geminiApiKey.trim().length > 10) {
+    const typingId = 'typing-' + Date.now();
+    const box = document.getElementById('chatMessages');
+    box.insertAdjacentHTML('beforeend', `<div id="${typingId}" class="text-[11px] text-slate-400 italic px-2">Consultando Gemini IA con RIT Capriccio y ficha de ${emp.nombre}...</div>`);
+    box.scrollTop = box.scrollHeight;
+
+    try {
+      const rosterContext = userRole === 'rrhh'
+        ? `\nPADRÓN COMPLETO CARGADO (${employees.length} colaboradores):\n${JSON.stringify(employees, null, 2)}`
+        : '';
+      const systemPrompt = `Eres el Copiloto Oficial de RRHH y Operaciones de CAPRICCIO S.A.C. (29 sedes en Arequipa, ~500 trabajadores).
+Responde ÚNICAMENTE usando la ficha del colaborador actual, los datos cargados y el Reglamento Interno de Trabajo (RIT) adjunto. Cita siempre el artículo exacto del RIT. Si algo no está en el RIT o en los datos, indica al colaborador que presione el botón "Constancia / Ticket" para enviarlo al encargado de RRHH.
+DATOS DEL COLABORADOR ACTUAL:
+${JSON.stringify(emp, null, 2)}
+${rosterContext}
+
+BASE DE CONOCIMIENTO OFICIAL (RIT CAPRICCIO SAC):
+${knowledgeBase}`;
+
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiApiKey.trim())}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: query }] }]
+        })
+      });
+      const data = await resp.json();
+      document.getElementById(typingId)?.remove();
+
+      if (!resp.ok || data.error) {
+        const errCode = data?.error?.code || resp.status;
+        const errMsg = data?.error?.message || 'Error desconocido de la API';
+        appendMessage('ai', `⚠️ **Error de conexión con Gemini API (Código ${errCode}):**\n${errMsg}\n\n*Revisa tu API Key en "⚙️ Editar Base y Canales RRHH" y usa el botón "⚡ Probar Conexión".*`, 'Diagnóstico API Key');
+        return;
+      }
+
+      const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!reply) {
+        appendMessage('ai', `⚠️ **Gemini respondió sin texto.** Detalle técnico: ${JSON.stringify(data).slice(0, 200)}`, 'Diagnóstico API Key');
+        return;
+      }
+
+      appendMessage('ai', reply, 'Gemini 2.5 Flash • RIT + Planilla Capriccio');
+      return;
+    } catch (err) {
+      document.getElementById(typingId)?.remove();
+      appendMessage('ai', `⚠️ **Error de red o navegador al llamar a Gemini:**\n${err.message}\n\n*Verifica tu conexión a internet o que no haya bloqueadores de red.*`, 'Diagnóstico API Key');
+      return;
+    }
+  }
+
+  const q = query.toLowerCase();
+  if (q.includes('contrato') || q.includes('venc') || q.includes('prueba')) {
+    const days = getDaysRemaining(emp.vencimientoContrato);
+    const contractInfo = days === null
+      ? `Tu contrato es **INDETERMINADO** (ingresaste el ${emp.fechaIngreso}), por lo que ya superaste el periodo de prueba legal.`
+      : `Tu contrato actual vence el **${emp.vencimientoContrato}** (faltan **${days} días**).`;
+    appendMessage('ai', `${contractInfo}\n\nSegún nuestro reglamento, todo nuevo trabajador tiene un **periodo de prueba de 3 meses** (ampliable por escrito hasta 6 meses para personal calificado/confianza).`, 'Fuente: RIT Capriccio Art. 14° y Art. 115°');
+  } else if (q.includes('vacacion') || q.includes('descanso')) {
+    const isPT = emp.regimen === 'MEDIO TIEMPO';
+    const rule = isPT
+      ? `Al estar en régimen **MEDIO TIEMPO (Part-Time)**, te corresponden **6 días naturales** de vacaciones al cumplir un año consecutivo, los cuales se otorgan en una sola fecha.`
+      : `Al estar en régimen **TIEMPO COMPLETO**, te corresponden **30 días naturales** al cumplir el año de servicios. Puedes fraccionarlos en un bloque de 15 días (o 7+8 días) y otro bloque de 15 días desde 1 día (incluyendo 2 sábados y 2 domingos).`;
+    appendMessage('ai', `Actualmente tienes **${emp.vacaciones} días disponibles**.\n\n${rule}`, 'Fuente: RIT Capriccio Título VI, Art. 40°');
+  } else if (q.includes('tardanza') || q.includes('horario') || q.includes('refrigerio') || q.includes('extra')) {
+    appendMessage('ai', `Tu horario registrado es **${emp.horario}**.\n\n• **Tolerancia:** 5 minutos semanales de forma excepcional.\n• **Refrigerio:** Mínimo 45 minutos (no computable en la jornada ni fraccionable).\n• **Horas Extras:** Voluntarias y con autorización previa de Administración (sobretasa del 25% las 2 primeras horas y 35% las siguientes).`, 'Fuente: RIT Capriccio Art. 18°, 21°, 22° y 25°');
+  } else if (q.includes('uniforme') || q.includes('gafete') || q.includes('fotocheck') || q.includes('onboarding') || q.includes('documento')) {
+    appendMessage('ai', `Estado de tu dotación: **${emp.uniformes}** | Avance Onboarding: **${emp.onboarding}%**.\n\n• **Onboarding (Art. 7°):** Requiere ficha con foto, DNI, Carnet de Sanidad vigente, recibo de servicios + DJ domicilio, antecedentes (Vocati) y Certijoven/Certiadulto.\n• **Uniformes y Gafete (Art. 12° y 54°):** Uso obligatorio, limpio y visible durante toda la jornada en tienda.`, 'Fuente: RIT Capriccio Art. 7°, 12°, 50° y 54°');
+  } else if (q.includes('pago') || q.includes('sueldo') || q.includes('boleta') || q.includes('banco')) {
+    appendMessage('ai', `Las remuneraciones se depositan el **último día de cada mes** en el banco elegido por el trabajador (tienes 10 días hábiles al ingreso para informar tu cuenta). Las boletas físicas deben firmarse al recibirlas.`, 'Fuente: RIT Capriccio Título VII, Art. 42° y 43°');
+  } else {
+    appendMessage('ai', `Esta consulta requiere revisión directa de un especialista. Haz clic en el botón **"Constancia / Ticket"** a la izquierda para enviarla directamente al encargado de RRHH por bandeja interna, WhatsApp o correo.`, 'Control Anti-Alucinación • RIT Art. 61°');
+  }
+}
+
+// ==================== TICKETS Y ENVÍO A ENCARGADO DE RRHH ====================
+function openTicketModal(type) {
+  activeTicketType = type;
+  const emp = employees.find(x => x.id === currentEmpId) || employees[0];
+  document.getElementById('modalTitle').textContent = `Nueva Solicitud: ${type}`;
+  document.getElementById('modalEmployeeSummary').innerHTML = `
+    <strong>Colaborador:</strong> ${emp.nombre} (${emp.tipoDoc}: ${emp.numDoc})<br>
+    <strong>Sede y Cargo:</strong> ${emp.sede} — ${emp.cargo} (${emp.regimen})<br>
+    <strong>Saldo Vacaciones:</strong> ${emp.vacaciones} días disponibles
+  `;
+  const isVac = type === 'Vacaciones';
+  document.getElementById('vacationDaysField').classList.toggle('hidden', !isVac);
+  document.getElementById('ticketDetailInput').value = isVac
+    ? `Solicito goce de descanso vacacional conforme al Art. 40° del RIT Capriccio S.A.C.`
+    : '';
+  document.getElementById('ticketModal').classList.remove('hidden');
+}
+
+function closeTicketModal() {
+  document.getElementById('ticketModal').classList.add('hidden');
+}
+
+function buildTicketObject() {
+  const emp = employees.find(x => x.id === currentEmpId) || employees[0];
+  const isVac = activeTicketType === 'Vacaciones';
+  const dias = isVac ? parseInt(document.getElementById('ticketDaysInput').value || '1', 10) : 0;
+  const fechaInicio = isVac ? document.getElementById('ticketStartDateInput').value : '';
+  const detalleRaw = document.getElementById('ticketDetailInput').value.trim() || `Solicitud de ${activeTicketType}`;
+  const detalle = isVac ? `${dias} días a partir del ${fechaInicio}. ${detalleRaw}` : detalleRaw;
+
+  return {
+    id: 'TCK-' + Math.floor(100 + Math.random() * 900),
+    fecha: new Date().toLocaleString('es-PE', { hour12: false }).slice(0, 16),
+    empId: emp.id,
+    numDoc: emp.numDoc,
+    nombre: emp.nombre,
+    sede: emp.sede,
+    cargo: emp.cargo,
+    tipo: activeTicketType,
+    dias: dias,
+    detalle: detalle,
+    estado: 'PENDIENTE'
+  };
+}
+
+async function submitTicketInternal() {
+  const tck = buildTicketObject();
+  const emp=employees.find(x=>x.id===tck.empId);
+  const ins=await supabase.from('rrhh_tickets').insert({employee_id:emp.id,category:tck.tipo,subject:tck.tipo,description:tck.detalle,requested_days:tck.dias||null,status:'pendiente'}).select('id,ticket_number,created_at').single();
+  if(ins.error) { alert('No se pudo guardar la solicitud: '+ins.error.message); return; }
+  tck.id=String(ins.data.ticket_number); tck.dbId=ins.data.id; tck.fecha=new Date(ins.data.created_at).toLocaleString('es-PE');
+  tickets.unshift(tck);
+
+  // If Google Sheets Apps Script Webhook is configured, send POST silently
+  if (rrhhConfig.webhook && rrhhConfig.webhook.startsWith('http')) {
+    try {
+      fetch(rrhhConfig.webhook, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(tck)
+      });
+    } catch (e) {}
+  }
+
+  closeTicketModal();
+  renderTicketsViews();
+  appendMessage('ai', `✅ **Ticket ${tck.id} enviado al encargado de RRHH** (${tck.tipo}).\n\nPuedes ver su estado debajo de los botones de autogestión.`, 'Bandeja RRHH Capriccio S.A.C.');
+  return tck;
+}
+
+async function sendTicketWhatsApp() {
+  const tck = await submitTicketInternal(); if(!tck) return;
+  const msg = encodeURIComponent(`*SOLICITUD RRHH - CAPRICCIO S.A.C.*\n• Ticket: ${tck.id}\n• Sede: ${tck.sede}\n• Colaborador: ${tck.nombre} (${tck.numDoc})\n• Cargo: ${tck.cargo}\n• Tipo: ${tck.tipo}\n• Detalle: ${tck.detalle}`);
+  const phone = rrhhConfig.whatsapp.replace(/\D/g, '') || '51959000000';
+  window.open(`https://wa.me/${phone}?text=${msg}`, '_blank');
+}
+
+async function sendTicketEmail() {
+  const tck = await submitTicketInternal(); if(!tck) return;
+  const subject = encodeURIComponent(`[${tck.id}] ${tck.tipo} - ${tck.nombre} (${tck.sede})`);
+  const body = encodeURIComponent(`Estimado Encargado de RRHH - Capriccio S.A.C.,\n\nSe remite la siguiente solicitud generada desde el Portal del Colaborador:\n\n- Ticket: ${tck.id}\n- Sede: ${tck.sede}\n- Colaborador: ${tck.nombre} (Doc: ${tck.numDoc})\n- Cargo: ${tck.cargo}\n- Tipo de Solicitud: ${tck.tipo}\n- Detalle: ${tck.detalle}\n\nAtentamente,\n${tck.nombre}`);
+  window.open(`mailto:${rrhhConfig.email}?subject=${subject}&body=${body}`, '_blank');
+}
+
+function renderTicketsViews() {
+  const pendingCount = tickets.filter(t => t.estado === 'PENDIENTE').length;
+  document.getElementById('ticketCountBadge').textContent = pendingCount;
+
+  // 1. Employee personal tickets list
+  const myTcks = tickets.filter(t => t.empId === currentEmpId);
+  const myContainer = document.getElementById('myTicketsContainer');
+  const myList = document.getElementById('myTicketsList');
+  if (myTcks.length > 0) {
+    myContainer.classList.remove('hidden');
+    myList.innerHTML = myTcks.map(t => {
+      const badgeColor = t.estado === 'APROBADO' ? 'bg-emerald-100 text-emerald-800' : (t.estado === 'RECHAZADO' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800');
+      return `
+        <div class="flex items-center justify-between text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+          <div>
+            <span class="font-bold text-slate-800">${t.id} • ${t.tipo}</span>
+            <p class="text-[11px] text-slate-500">${t.detalle}</p>
+          </div>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${badgeColor}">${t.estado}</span>
+        </div>`;
+    }).join('');
+  } else {
+    myContainer.classList.add('hidden');
+  }
+
+  // 2. RRHH Inbox Grid
+  const grid = document.getElementById('rrhhTicketsGrid');
+  if (!grid) return;
+  if (tickets.length === 0) {
+    grid.innerHTML = `<div class="col-span-2 bg-white p-8 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">No hay solicitudes registradas aún.</div>`;
+    return;
+  }
+
+  grid.innerHTML = tickets.map(t => {
+    const statusBadge = t.estado === 'APROBADO'
+      ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800">✓ APROBADO</span>`
+      : (t.estado === 'RECHAZADO'
+        ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800">✕ RECHAZADO</span>`
+        : `<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800">⏳ PENDIENTE</span>`);
+
+    const actions = t.estado === 'PENDIENTE' ? `
+      <div class="flex gap-2 pt-3 border-t border-slate-100">
+        <button onclick="resolveTicket('${t.id}', 'APROBADO')" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">✓ Aprobar Solicitud</button>
+        <button onclick="resolveTicket('${t.id}', 'RECHAZADO')" class="flex-1 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold">✕ Rechazar</button>
+      </div>` : '';
+
+    return `
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold text-rose-700">${t.id} • ${t.tipo}</span>
+          ${statusBadge}
+        </div>
+        <div>
+          <p class="text-sm font-bold text-slate-900">${t.nombre}</p>
+          <p class="text-[11px] text-slate-500">Doc: ${t.numDoc} • ${t.cargo} (${t.sede}) • ${t.fecha}</p>
+        </div>
+        <p class="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-100">${t.detalle}</p>
+        ${actions}
+        <div class="pt-2 text-right"><button onclick="deleteTicket('${t.dbId}')" class="text-[11px] font-bold text-rose-700">Eliminar ticket</button></div>
+      </div>`;
+  }).join('');
+}
+
+async function deleteTicket(id) {
+  if(!confirm('¿Eliminar esta solicitud de RRHH? Esta acción no se puede deshacer.')) return;
+  const {error}=await supabase.from('rrhh_tickets').delete().eq('id',id);
+  if(error) return alert('No se pudo eliminar el ticket: '+error.message);
+  tickets=tickets.filter(t=>t.dbId!==id); renderTicketsViews();
+}
+
+async function resolveTicket(ticketId, decision) {
+  const idx = tickets.findIndex(t => t.id === ticketId);
+  if (idx === -1) return;
+  const dbStatus=decision.toLowerCase();
+  const update=await supabase.from('rrhh_tickets').update({status:dbStatus,resolution:'Actualizado desde Portal RRHH',resolved_by:currentUser.id,resolved_at:new Date().toISOString()}).eq('id',tickets[idx].dbId);
+  if(update.error) return alert('No se pudo actualizar: '+update.error.message);
+  tickets[idx].estado = decision;
+
+  // If approved vacation, automatically deduct days from employee record
+  if (decision === 'APROBADO' && tickets[idx].tipo === 'Vacaciones' && tickets[idx].dias > 0) {
+    const empIdx = employees.findIndex(e => e.id === tickets[idx].empId);
+    if (empIdx !== -1) {
+      employees[empIdx].vacaciones = Math.max(0, employees[empIdx].vacaciones - tickets[idx].dias);
+      const vr=await supabase.from('employees').update({vacation_days_balance:employees[empIdx].vacaciones}).eq('id',employees[empIdx].id);
+      if(vr.error) alert('Ticket aprobado, pero no se pudo actualizar el saldo: '+vr.error.message);
+      if (currentEmpId === employees[empIdx].id) selectEmployee(currentEmpId);
+    }
+  }
+
+  renderTicketsViews();
+}
+
+function exportTicketsCsv() {
+  const headers = ['ID,Fecha,Sede,DNI,Colaborador,Cargo,Tipo,Detalle,Estado'];
+  const rows = tickets.map(t => `"${t.id}","${t.fecha}","${t.sede}","${t.numDoc}","${t.nombre}","${t.cargo}","${t.tipo}","${t.detalle.replace(/"/g, '""')}","${t.estado}"`);
+  const blob = new Blob([headers.concat(rows).join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'bandeja_tickets_rrhh_capriccio.csv';
+  a.click();
+}
+
+// ==================== TAB 3: DIRECTORY TABLE & STATS ====================
+function renderDirectoryTable() {
+  const search = (document.getElementById('searchTableInput')?.value || '').toLowerCase();
+  const regFilter = document.getElementById('filterRegimenSelect')?.value || 'ALL';
+
+  let expiringCount = 0, ftCount = 0, ptCount = 0, onbPending = 0;
+  employees.forEach(e => {
+    const d = getDaysRemaining(e.vencimientoContrato);
+    if (d !== null && d <= 30) expiringCount++;
+    if (e.regimen === 'MEDIO TIEMPO') ptCount++; else ftCount++;
+    if (e.onboarding < 100) onbPending++;
+  });
+
+  document.getElementById('statExpiring').textContent = expiringCount;
+  document.getElementById('statRegimen').textContent = `${ftCount} Full-Time / ${ptCount} Part-Time`;
+  document.getElementById('statOnboardingPending').textContent = onbPending;
+
+  const filtered = employees.filter(e => {
+    const matchText = e.nombre.toLowerCase().includes(search) || e.numDoc.includes(search) || e.cargo.toLowerCase().includes(search) || e.sede.toLowerCase().includes(search);
+    const matchReg = regFilter === 'ALL' || e.regimen === regFilter;
+    return matchText && matchReg;
+  });
+
+  document.getElementById('directoryTableBody').innerHTML = filtered.map(e => {
+    const days = getDaysRemaining(e.vencimientoContrato);
+    let badge = `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">Indeterminado</span>`;
+    if (days !== null) {
+      badge = days <= 15
+        ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">${e.vencimientoContrato} (${days}d)</span>`
+        : `<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold">${e.vencimientoContrato}</span>`;
+    }
+    return `
+      <tr onclick="openEmployeeFromTable('${e.id}')" class="hover:bg-rose-50/50 cursor-pointer transition">
+        <td class="py-3 px-4 font-bold text-slate-900">${e.nombre}<div class="text-[10px] text-slate-400 font-normal">${e.sede}</div></td>
+        <td class="py-3 px-3 text-slate-600">${e.tipoDoc} ${e.numDoc}</td>
+        <td class="py-3 px-3 font-semibold text-slate-800">${e.cargo}</td>
+        <td class="py-3 px-3"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[11px]">${e.regimen}</span></td>
+        <td class="py-3 px-3 text-slate-600">${e.fechaIngreso}</td>
+        <td class="py-3 px-3">${badge}</td>
+        <td class="py-3 px-3 text-slate-600">${e.horario}</td>
+        <td class="py-3 px-3">
+          <div class="font-bold text-slate-800">Onb: ${e.onboarding}%</div>
+          <div class="text-[10px] text-slate-500">${e.uniformes}</div>
+        </td>
+        <td class="py-3 px-3 whitespace-nowrap"><button onclick="event.stopPropagation();editEmployee('${e.id}')" class="text-blue-700 font-bold mr-2">Editar</button><button onclick="event.stopPropagation();deleteEmployee('${e.id}')" class="text-rose-700 font-bold">Eliminar</button></td>
+      </tr>`;
+  }).join('');
+}
+
+async function editEmployee(id) {
+  const e=employees.find(x=>x.id===id); if(!e) return;
+  const nombre=prompt('Nombre completo:',e.nombre); if(nombre===null) return;
+  const cargo=prompt('Cargo:',e.cargo); if(cargo===null) return;
+  const sede=prompt('Sede:',e.sede); if(sede===null) return;
+  const regimen=prompt('Régimen (TIEMPO COMPLETO / MEDIO TIEMPO):',e.regimen); if(regimen===null) return;
+  const vacaciones=prompt('Saldo de vacaciones:',String(e.vacaciones)); if(vacaciones===null) return;
+  try { await saveEmployeeRecord({...e,nombre,cargo,sede,regimen,vacaciones:Number(vacaciones)}); await loadPortalData(); populateEmployeeSelector(); renderDirectoryTable(); if(currentEmpId===id) selectEmployee(id); alert('Colaborador actualizado.'); }
+  catch(err) { alert('No se pudo actualizar: '+err.message); }
+}
+async function deleteEmployee(id) {
+  const e=employees.find(x=>x.id===id); if(!e||!confirm(`¿Desactivar a ${e.nombre}? Sus contratos y solicitudes se conservarán como historial.`)) return;
+  const {error}=await supabase.from('employees').update({is_active:false,updated_by:currentUser.id}).eq('id',id);
+  if(error) return alert('No se pudo desactivar: '+error.message);
+  await loadPortalData(); populateEmployeeSelector(); renderDirectoryTable(); alert('Colaborador desactivado.');
+}
+
+function openEmployeeFromTable(id) {
+  selectEmployee(id);
+  document.getElementById('employeeSelector').value = id;
+  switchTab('colaborador');
+}
+
+// ==================== TAB 4: ADMIN CONFIG & EXCEL UPLOAD ====================
+function saveApiKey() {
+  geminiApiKey = '';
+  updateApiStatusUI();
+  const resBox = document.getElementById('apiTestResult');
+  resBox.className = 'text-[11px] p-3 rounded-xl border font-mono whitespace-pre-wrap bg-blue-50 border-blue-200 text-blue-800';
+  resBox.textContent = geminiApiKey
+    ? '✓ API Key guardada en este navegador. Ahora presiona "⚡ Probar Conexión" para validarla.'
+    : 'ℹ️ API Key eliminada. El chat usará el Motor Local RIT.';
+  resBox.classList.remove('hidden');
+}
+
+async function testGeminiConnection() {
+  const keyToTest = ''; 
+  const resBox = document.getElementById('apiTestResult');
+  const badge = document.getElementById('adminApiBadge');
+
+  if (!keyToTest) {
+    resBox.className = 'text-[11px] p-3 rounded-xl border font-mono whitespace-pre-wrap bg-amber-50 border-amber-200 text-amber-900';
+    resBox.textContent = 'La conexión Gemini se habilitará mediante una función segura del servidor. No pegues claves privadas en esta aplicación web.';
+    resBox.classList.remove('hidden');
+    return;
+  }
+
+  // Save it automatically when testing
+  geminiApiKey = keyToTest;
+  // Las claves privadas no se guardan en el navegador.
+  updateApiStatusUI();
+
+  resBox.className = 'text-[11px] p-3 rounded-xl border font-mono whitespace-pre-wrap bg-slate-100 border-slate-300 text-slate-700';
+  resBox.textContent = '⏳ Probando conexión en vivo con Gemini 2.5 Flash...';
+  resBox.classList.remove('hidden');
+
+  try {
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(keyToTest)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: 'Responde únicamente: CONEXION EXITOSA CON CAPRICCIO SAC' }] }]
+      })
+    });
+    const data = await resp.json();
+
+    if (!resp.ok || data.error) {
+      const code = data?.error?.code || resp.status;
+      const status = data?.error?.status || 'ERROR';
+      const msg = data?.error?.message || 'Error desconocido';
+      badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800';
+      badge.textContent = `✕ Error ${code}`;
+      resBox.className = 'text-[11px] p-3 rounded-xl border font-mono whitespace-pre-wrap bg-rose-50 border-rose-200 text-rose-900';
+      resBox.textContent = `✕ FALLÓ LA CONEXIÓN (HTTP ${code} - ${status})\nDetalle exacto de Google:\n${msg}\n\nSugerencia: Verifica que no tenga espacios extra, que la clave esté habilitada en Google AI Studio y sin restricciones de dominio bloqueantes.`;
+      return;
+    }
+
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'OK';
+    badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+    badge.textContent = '✓ Activa y Verificada';
+    resBox.className = 'text-[11px] p-3 rounded-xl border font-mono whitespace-pre-wrap bg-emerald-50 border-emerald-200 text-emerald-900';
+    resBox.textContent = `✓ ¡CONEXIÓN EXITOSA!\nRespuesta del modelo: "${text.trim()}"\nYa puedes volver a "👤 Mi Ficha + Copiloto IA" y preguntar sobre tus políticas o planilla cargada.`;
+  } catch (err) {
+    badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800';
+    badge.textContent = '✕ Error de Red';
+    resBox.className = 'text-[11px] p-3 rounded-xl border font-mono whitespace-pre-wrap bg-rose-50 border-rose-200 text-rose-900';
+    resBox.textContent = `✕ ERROR DE RED / NAVEGADOR:\n${err.message}\nVerifica tu conexión a internet.`;
+  }
+}
+
+async function saveRrhhChannels() {
+  const val={whatsapp:document.getElementById('rrhhWhatsappInput').value.trim(),email:document.getElementById('rrhhEmailInput').value.trim(),webhook:document.getElementById('rrhhWebhookInput').value.trim()};
+  const {error}=await supabase.from('app_settings').upsert({company_id:companyId,setting_key:'rrhh_channels',setting_value:val,updated_by:currentUser.id},{onConflict:'company_id,setting_key'});
+  if(error) return alert('Error guardando canales: '+error.message); rrhhConfig=val; alert('Canales RRHH guardados en Supabase.');
+}
+async function saveKnowledgeBase() {
+  knowledgeBase=document.getElementById('kbEditor').value;
+  const {error}=await supabase.from('rit_documents').upsert({company_id:companyId,title:'Reglamento Interno de Trabajo (RIT)',content:knowledgeBase,version:'1.0',is_published:true,sort_order:1,created_by:currentUser.id},{onConflict:'company_id,title,version'});
+  if(error) return alert('Error guardando RIT: '+error.message); alert('Políticas RIT guardadas en Supabase.');
+}
+async function saveEmployeeRecord(src) {
+  const parts=src.nombre.trim().toUpperCase().split(/\s+/);
+  const last=parts.length>=3?parts.slice(0,2).join(' '):(parts[0]||'');
+  const first=parts.length>=3?parts.slice(2):parts.slice(1);
+  const branchId=await getOrCreateLookup('branches',src.sede||'Sede sin asignar',{code:(src.sede||'SEDE').toUpperCase().replace(/[^A-Z0-9]+/g,'_').slice(0,30)});
+  const positionId=await getOrCreateLookup('job_positions',src.cargo||'Sin cargo');
+  const employmentTypeId=await getOrCreateLookup('employment_types',src.regimen||'TIEMPO COMPLETO');
+  const payload={company_id:companyId,branch_id:branchId,job_position_id:positionId,employee_code:src.employee_code||src.numDoc,document_type:src.tipoDoc||'DNI',document_number:src.numDoc,first_name:first.join(' '),last_name:last,email:src.email||null,gender:src.sexo||null,birth_date:src.fechaNac||null,hire_date:src.fechaIngreso||null,vacation_days_balance:Number(src.vacaciones||0),uniform_status:src.uniformes||null,onboarding_percent:Number(src.onboarding||0),is_active:true,updated_by:currentUser.id};
+  let q;
+  if(src.id && employees.some(e=>e.id===src.id)) q=await supabase.from('employees').update(payload).eq('id',src.id).select('id').single();
+  else q=await supabase.from('employees').insert({...payload,created_by:currentUser.id}).select('id').single();
+  if(q.error) throw q.error;
+  const employeeId=q.data.id;
+  const contract={employee_id:employeeId,employment_type_id:employmentTypeId,start_date:src.fechaIngreso||new Date().toISOString().slice(0,10),end_date:src.vencimientoContrato&&src.vencimientoContrato!=='INDETERMINADO'?src.vencimientoContrato:null,work_schedule:src.horario||null,status:'vigente',created_by:currentUser.id};
+  if(src.contract_id) { const cr=await supabase.from('employee_contracts').update(contract).eq('id',src.contract_id); if(cr.error) throw cr.error; }
+  else { const cr=await supabase.from('employee_contracts').insert(contract); if(cr.error) throw cr.error; }
+  return employeeId;
+}
+async function addManualEmployee(e) {
+  e.preventDefault();
+  const newEmp={sede:document.getElementById('newSede').value.trim(),tipoDoc:'DNI',numDoc:document.getElementById('newDoc').value.trim(),nombre:document.getElementById('newNombre').value.trim().toUpperCase(),sexo:'',fechaNac:'',fechaIngreso:document.getElementById('newIngreso').value,vencimientoContrato:document.getElementById('newVencimiento').value.trim().toUpperCase(),cargo:document.getElementById('newCargo').value.trim().toUpperCase(),regimen:document.getElementById('newRegimen').value,horario:document.getElementById('newHorario').value.trim(),onboarding:0,uniformes:document.getElementById('newUniformes').value.trim(),vacaciones:0};
+  try { const id=await saveEmployeeRecord(newEmp); await loadPortalData(); populateEmployeeSelector(); selectEmployee(id); renderDirectoryTable(); e.target.reset(); alert('Colaborador registrado en Supabase.'); }
+  catch(err) { alert('No se pudo registrar: '+err.message); }
+}
+async function handleExcelUpload(event) {
+  const file=event.target.files[0]; if(!file) return;
+  const reader=new FileReader(); reader.onload=async evt=>{
+    try {
+      const wb=XLSX.read(new Uint8Array(evt.target.result),{type:'array'}); const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+      if(!rows.length) return alert('Archivo vacío.');
+      let count=0;
+      for(const r of rows) {
+        const conv=v=>{if(!v)return ''; if(typeof v==='number'){const d=XLSX.SSF.parse_date_code(v);return `${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`;}return String(v).slice(0,10);};
+        const razon=String(r['RAZON SOCIAL']||'Capriccio').trim();
+        const emp={sede:razon.replace(/SAC/ig,'').trim()||'Sede Arequipa',tipoDoc:String(r['Tipo de Documento']||'DNI'),numDoc:String(r['N° de documento']||'').replace('_','').trim(),nombre:String(r['TRABAJADOR']||'').trim(),sexo:String(r['SEXO']||''),fechaNac:conv(r['Fecha de nacimiento']),fechaIngreso:conv(r['Fecha ingreso'])||new Date().toISOString().slice(0,10),vencimientoContrato:String(r['Vencimiento de Contrato']||'INDETERMINADO').toUpperCase().includes('INDETERMINADO')?'INDETERMINADO':conv(r['Vencimiento de Contrato']),cargo:String(r['CARGO']||'OPERATIVO').toUpperCase(),regimen:String(r['REGIMEN']||'TIEMPO COMPLETO').toUpperCase(),horario:'',onboarding:0,uniformes:'Pendiente',vacaciones:0};
+        if(!emp.numDoc||!emp.nombre) continue;
+        const existing=employees.find(x=>x.numDoc===emp.numDoc);
+        if(existing) emp.id=existing.id, emp.contract_id=existing.contract_id;
+        await saveEmployeeRecord(emp); count++;
+      }
+      await loadPortalData(); populateEmployeeSelector(); renderDirectoryTable(); alert(`Importación terminada: ${count} colaboradores guardados en Supabase.`);
+    } catch(err) { alert('Error en importación: '+err.message); }
+  }; reader.readAsArrayBuffer(file);
+}
+function persistEmployees() { /* La persistencia ahora es directa en Supabase. */ }
+function exportFullBackup() {
+  const payload = { empresa: 'CAPRICCIO S.A.C.', fecha: new Date().toISOString(), employees, knowledgeBase, tickets, rrhhConfig };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'respaldo_capriccio_v3.json';
+  a.click();
+}
+
+function importFullBackup(event) {
+  alert('La restauración directa de respaldos JSON está deshabilitada para proteger la integridad de la base de datos. Use la importación Excel o solicite una restauración controlada a RRHH.');
+  event.target.value='';
+}
+function resetToDefaultData() {
+  alert('Esta aplicación ya no restaura datos de demostración. Los registros reales se administran en Supabase.');
+}
+document.addEventListener('DOMContentLoaded', async () => {
+  const {data}=await supabase.auth.getSession();
+  if(data.session) { currentUser=data.session.user; try { await loadPortalData(); if(employees.length) enterApp(); } catch(e) { await supabase.auth.signOut(); } }
+});
+</script>
+</body>
+</html>
