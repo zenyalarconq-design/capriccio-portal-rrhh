@@ -649,12 +649,13 @@ async function loadPortalData() {
 async function signIn(email,password,expectedRole) {
   const {data,error}=await sbClient.auth.signInWithPassword({email,password});
   if(error) throw error;
-  currentUser=data.user;
+  currentUser=data.user || data.session?.user;
+  if(!currentUser?.id) throw new Error('No se pudo obtener la sesión. Intenta iniciar sesión nuevamente.');
   try {
     await loadPortalData();
     if(expectedRole==='rrhh' && userRole!=='rrhh') throw new Error('Esta cuenta no tiene permisos de RRHH.');
     if(expectedRole==='colaborador' && userRole==='rrhh') { /* RRHH también puede consultar el portal supervisado. */ }
-    if(!employees.length) throw new Error('Tu cuenta aún no está vinculada a una ficha de colaborador. Contacta a RRHH.');
+    if(userRole!=='rrhh' && !employees.length) throw new Error('Tu cuenta aún no está vinculada a una ficha de colaborador. Contacta a RRHH.');
     enterApp();
   } catch(err) { await sbClient.auth.signOut(); currentUser=null; throw err; }
 }
@@ -689,7 +690,7 @@ function enterApp() {
   document.getElementById('adminPinInput').value='Gestionado por Supabase Auth';
   updateApiStatusUI(); populateEmployeeSelector();
   if(currentEmpId) selectEmployee(currentEmpId); else document.getElementById('empName').textContent='Sin colaborador vinculado';
-  renderTicketsViews(); switchTab('colaborador');
+  renderTicketsViews(); switchTab(isAdmin && !employees.length ? 'operaciones' : 'colaborador');
 }
 async function logout() {
   await sbClient.auth.signOut(); currentUser=null; currentProfile=null; userRole=null; employees=[]; tickets=[]; currentEmpId=null;
@@ -1328,7 +1329,8 @@ function resetToDefaultData() {
 }
 document.addEventListener('DOMContentLoaded', async () => {
   const {data}=await sbClient.auth.getSession();
-  if(data.session) { currentUser=data.session.user; try { await loadPortalData(); if(employees.length) enterApp(); } catch(e) { await sbClient.auth.signOut(); } }
+  if(currentUser) return;
+  if(data.session) { currentUser=data.session.user; try { await loadPortalData(); if(userRole==='rrhh' || employees.length) enterApp(); } catch(e) { await sbClient.auth.signOut(); } }
 });
 </script>
 </body>
