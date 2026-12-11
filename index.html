@@ -103,6 +103,7 @@
           <button onclick="switchTab('operaciones')" id="tab-operaciones" class="hidden px-3.5 py-2 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition">
             🏪 Padrón Tienda / 29 Sedes
           </button>
+          <button id="tab-dashboard" onclick="switchTab('dashboard')" class="hidden px-3.5 py-2 rounded-lg text-xs font-bold bg-white/15 text-white">📊 Dashboard RRHH</button>
           <button onclick="switchTab('admin')" id="tab-admin" class="hidden px-3.5 py-2 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-rose-950 shadow transition">
             ⚙️ Editar Base y Canales RRHH
           </button>
@@ -117,7 +118,9 @@
     <main class="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 flex-1">
 
       <!-- ==================== TAB 1: VISTA COLABORADOR + COPILOTO IA ==================== -->
-      <section id="view-colaborador" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <section id="view-dashboard" class="hidden space-y-5">
+<div class="bg-white rounded-2xl border p-5"><h2 class="text-xl font-extrabold text-rose-900">Dashboard RRHH · Estadísticas y KPIs</h2><p class="text-sm text-slate-500">Personal activo · datos de Supabase</p><div class="flex flex-wrap gap-3 mt-4"><select id="dashSede" onchange="renderHRDashboard()" class="border rounded-lg p-2 text-sm"></select><select id="dashCargo" onchange="renderHRDashboard()" class="border rounded-lg p-2 text-sm"></select><select id="dashGenero" onchange="renderHRDashboard()" class="border rounded-lg p-2 text-sm"></select><select id="dashRegimen" onchange="renderHRDashboard()" class="border rounded-lg p-2 text-sm"></select><button onclick="exportHRDashboard()" class="bg-rose-800 text-white rounded-lg px-4 py-2 text-sm">Exportar Excel</button></div></div><div id="dashKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div><div id="dashCharts" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div><p class="text-xs text-slate-500">Rotación histórica y ausentismo requieren registros adicionales. No se estiman datos faltantes.</p></section>
+<section id="view-colaborador" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
         <!-- LEFT COLUMN: DASHBOARD PERSONAL (7 COLS) -->
         <div class="lg:col-span-7 space-y-5">
@@ -680,7 +683,7 @@ function enterApp() {
   document.getElementById('loginScreen').classList.add('hidden'); document.getElementById('mainApp').classList.remove('hidden');
   const isAdmin=userRole==='rrhh';
   document.getElementById('roleBadgeHeader').textContent=isAdmin?'🛡️ Encargado RRHH / Operaciones':'👤 Portal Personal Colaborador';
-  ['tickets','operaciones','admin'].forEach(t=>document.getElementById('tab-'+t).classList.toggle('hidden',!isAdmin));
+  ['tickets','operaciones','admin','dashboard'].forEach(t=>document.getElementById('tab-'+t).classList.toggle('hidden',!isAdmin));
   document.getElementById('adminEmployeeSwitcherBar').classList.toggle('hidden',!isAdmin);
   document.getElementById('kbEditor').value=knowledgeBase;
   document.getElementById('apiKeyInput').value='';
@@ -699,7 +702,8 @@ async function logout() {
 }
 // ==================== NAVIGATION TABS ====================
 function switchTab(tab) {
-  ['colaborador', 'tickets', 'operaciones', 'admin'].forEach(t => {
+ if(tab==='dashboard' && userRole!=='rrhh') return;
+  ['colaborador', 'tickets', 'operaciones', 'admin','dashboard'].forEach(t => {
     document.getElementById(`view-${t}`).classList.add('hidden');
     const btn = document.getElementById(`tab-${t}`);
     if (!btn.classList.contains('hidden')) {
@@ -715,6 +719,7 @@ function switchTab(tab) {
   if (tab !== 'admin') {
     activeBtn.className = 'px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-rose-900 shadow transition flex items-center gap-1.5';
   }
+  if (tab === 'dashboard') renderHRDashboard();
   if (tab === 'operaciones') renderDirectoryTable();
   if (tab === 'tickets') renderTicketsViews();
 }
@@ -1332,6 +1337,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   if(currentUser) return;
   if(data.session) { currentUser=data.session.user; try { await loadPortalData(); if(userRole==='rrhh' || employees.length) enterApp(); } catch(e) { await sbClient.auth.signOut(); } }
 });
+
+function hrFiltered(){
+ const fields=[['dashSede','sede','Sede'],['dashCargo','cargo','Cargo'],['dashGenero','sexo','Género'],['dashRegimen','regimen','Jornada']];
+ for(const [id,key,label] of fields){const el=document.getElementById(id),old=el.value;el.replaceChildren(new Option('Todas/os: '+label,''));for(const v of [...new Set(employees.map(e=>e[key]||'Sin dato'))].sort())el.add(new Option(v,v));el.value=[...el.options].some(o=>o.value===old)?old:'';}
+ return employees.filter(e=>fields.every(([id,key])=>!document.getElementById(id).value||document.getElementById(id).value===(e[key]||'Sin dato')));
+}
+function renderHRDashboard(){
+ if(userRole!=='rrhh')return;
+ const rows=hrFiltered(),n=rows.length,today=new Date().toISOString().slice(0,10),days=e=>Math.round((Date.parse(e.vencimientoContrato)-Date.parse(today))/86400000),age=e=>e.fechaNac?Math.floor((Date.parse(today)-Date.parse(e.fechaNac))/31556952000):NaN;
+ const ages=rows.map(age).filter(a=>Number.isFinite(a)&&a>=0);
+ const kpis=[['Personal activo',n],['Contratos por vencer (30 días)',rows.filter(e=>e.contract_id&&days(e)>=0&&days(e)<=30).length],['Contratos vencidos',rows.filter(e=>e.contract_id&&days(e)<0).length],['Edad promedio',ages.length?(ages.reduce((a,b)=>a+b,0)/ages.length).toFixed(1):'Sin dato'],['Saldo vacaciones (días)',rows.reduce((a,e)=>a+e.vacaciones,0)],['Inducción completa',n?Math.round(rows.filter(e=>e.onboarding===100).length/n*100)+'%':'—'],['Inducción promedio',n?Math.round(rows.reduce((a,e)=>a+e.onboarding,0)/n)+'%':'—'],['Contratos indeterminados',rows.filter(e=>e.contract_id&&e.vencimientoContrato==='INDETERMINADO').length]];
+ const root=document.getElementById('dashKpis');root.replaceChildren();
+ for(const [label,value] of kpis){const card=document.createElement('div');card.className='bg-white rounded-2xl border p-4';const l=document.createElement('p');l.className='text-xs text-slate-500';l.textContent=label;const v=document.createElement('p');v.className='text-2xl font-extrabold text-rose-900 mt-2';v.textContent=value;card.append(l,v);root.append(card);}
+ const charts=document.getElementById('dashCharts');charts.replaceChildren();
+ for(const [label,fn] of [['Género',e=>e.sexo],['Puesto',e=>e.cargo],['Sede',e=>e.sede],['Jornada laboral',e=>e.regimen],['Modalidad contractual',e=>!e.contract_id?'Sin contrato':e.vencimientoContrato==='INDETERMINADO'?'Indeterminado':'Plazo fijo'],['Rango de edad',e=>!Number.isFinite(age(e))?'Sin dato':age(e)<25?'Menos de 25':age(e)<35?'25–34':age(e)<45?'35–44':'45 o más'],['Uniformes',e=>e.uniformes],['Antigüedad',e=>!e.fechaIngreso?'Sin dato':(Date.parse(today)-Date.parse(e.fechaIngreso))/86400000<365?'Menos de 1 año':(Date.parse(today)-Date.parse(e.fechaIngreso))/86400000<1095?'1–2 años':'3 años o más']]){
+ const counts=new Map();for(const e of rows){const key=fn(e)||'Sin dato';counts.set(key,(counts.get(key)||0)+1);}
+ const card=document.createElement('div');card.className='bg-white rounded-2xl border p-5 space-y-3';const h=document.createElement('h3');h.className='font-bold text-rose-900';h.textContent=label;card.append(h);
+ for(const [key,count] of [...counts].sort((a,b)=>b[1]-a[1])){const p=document.createElement('p');p.className='text-xs font-semibold';p.textContent=key+' — '+count+' ('+Math.round(count/n*100)+'%)';const track=document.createElement('div');track.className='bg-slate-100 rounded-full h-3';const bar=document.createElement('div');bar.className='bg-rose-700 rounded-full h-3';bar.style.width=(count/n*100)+'%';track.append(bar);card.append(p,track);}if(!n)card.append('Sin registros');charts.append(card);}
+}
+function exportHRDashboard(){if(userRole!=='rrhh')return;const rows=hrFiltered();const wb=XLSX.utils.book_new();for(const [label,key] of [['Genero','sexo'],['Cargo','cargo'],['Sede','sede'],['Jornada','regimen']]){const m=new Map();for(const e of rows){const k=e[key]||'Sin dato';m.set(k,(m.get(k)||0)+1);}XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([[label,'Cantidad','Porcentaje'],...[...m].map(([k,v])=>[k,v,rows.length?Math.round(v/rows.length*10000)/100:0])]),label);}XLSX.writeFile(wb,'Estadisticas_RRHH.xlsx');}
 </script>
 </body>
 </html>
